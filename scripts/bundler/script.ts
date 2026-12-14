@@ -1,9 +1,14 @@
 import { rolldown } from 'rolldown';
 
+export interface ScriptBundleOutput {
+    code: string;
+    moduleIds: Array<string>;
+}
+
 /**
  * Bundle and minify a JS/TS entry file into a self-contained CommonJS module for MediaWiki.
  */
-export const bundleScript = async (entryFile: string): Promise<string> => {
+export const bundleScript = async (entryFile: string): Promise<ScriptBundleOutput> => {
     const bundle = await rolldown({
         input: entryFile,
         platform: 'browser',
@@ -22,7 +27,10 @@ export const bundleScript = async (entryFile: string): Promise<string> => {
         if (!chunk) {
             throw new Error(`Rolldown produced no output for ${entryFile}`);
         }
-        return chunk.code;
+        return {
+            code: chunk.code,
+            moduleIds: chunk.moduleIds,
+        };
     } finally {
         await bundle.close();
     }

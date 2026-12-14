@@ -42,8 +42,9 @@ scripts/                       # Build & deploy CLI toolchain (TypeScript, Node.
   wiki/
     client.ts                  # Authenticated mwn bot wrapper (read, batch save/delete, state update)
     diff.ts                    # node:crypto SHA-256 hashing & deployment diffing (create/update/delete)
-    deploy.ts                  # Deployment orchestrator (build/load -> diff -> preview/push)
-  __tests__/                   # Unit tests for pure modules (formatter, diff)
+    git.ts                     # simple-git per-path commit & Co-authored-by summary resolver
+    deploy.ts                  # Deployment orchestrator (build/load -> diff -> git summary -> preview/push)
+  __tests__/                   # Unit tests for pure modules (formatter, diff, git)
 
 src/
   gadgets/
@@ -76,6 +77,7 @@ dist/                             # Generated build output (git-ignored)
 - **Incremental Sync**: `scripts/wiki/diff.ts` hashes pages with `node:crypto` SHA-256 and diffs against `MediaWiki:Deployment.json` on the wiki.
 - **Page Deletion**: Pages present in `MediaWiki:Deployment.json` but absent from the current build (e.g., disabled or removed gadgets) are automatically deleted on deploy (unless `--no-delete` is passed). `MediaWiki:Gadgets-definition` and `MediaWiki:Deployment.json` are protected from deletion.
 - **State Safety**: If `toUpdate` and `toDelete` are both empty, deployment is skipped. If any `save` or `delete` operation fails in `bot.batchOperation`, an error is thrown before updating `MediaWiki:Deployment.json`.
+- **Per-Page Git Summaries**: `scripts/wiki/git.ts` uses `simple-git` to resolve the latest commit (hash, subject, author, and `Co-authored-by` trailers) for each page's source path(s): `src/gadgets/{Name}/` plus any bundled `src/` modules for gadgets, `src/global/{File}` for global pages, and `Gadgets-definition-list.yaml` + `src/gadgets/*/definition.yaml` for `MediaWiki:Gadgets-definition`. CI checks out full history (`fetch-depth: 0`).
 - **Credentials**: Validated via `DeployEnvSchema` (`USERAGENT`, `PASSWORD` in `.env` or GitHub Secrets in CI). `--dry-run` works without credentials by skipping the remote diff and listing built pages.
 
 ### Code Style & TypeScript Rules

@@ -34,18 +34,6 @@ const deployCommand = defineCommand({
         description: 'Build and deploy changed pages to the wiki',
     },
     args: {
-        message: {
-            type: 'string',
-            description: 'Git commit message for edit summary',
-        },
-        id: {
-            type: 'string',
-            description: 'Git commit SHA for edit summary',
-        },
-        author: {
-            type: 'string',
-            description: 'Git commit author for edit summary',
-        },
         'dry-run': {
             type: 'boolean',
             default: false,
@@ -64,9 +52,6 @@ const deployCommand = defineCommand({
     },
     run: async ({ args }) => {
         await deploy({
-            message: args.message,
-            id: args.id,
-            author: args.author,
             dryRun: args['dry-run'],
             skipBuild: !args.build,
             allowDelete: args.delete,

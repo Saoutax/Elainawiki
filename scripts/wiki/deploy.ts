@@ -2,24 +2,45 @@ import 'dotenv/config';
 import { consola } from 'consola';
 import { ZodError } from 'zod';
 import { buildAll } from '../bundler';
+import { MEDIAWIKI } from '../config/constants';
 import { DeployEnvSchema, formatZodError } from '../config/schemas';
 import { createWikiClient } from './client';
 import { diffDeploy, hashPages, loadDistPages } from './diff';
+import { createGitSummaryResolver } from './git';
 
 export interface DeployOptions {
-    message?: string | undefined;
-    id?: string | undefined;
-    author?: string | undefined;
     dryRun?: boolean | undefined;
     skipBuild?: boolean | undefined;
     allowDelete?: boolean | undefined;
 }
 
-const formatSummary = ({ message, id, author }: DeployOptions): string =>
-    `Git commit${message ? `: [[git:commit/${id ?? ''}|${message}]], authored by ${author ?? 'unknown'}` : ''}`;
+const DEFINITION_PATHSPECS = [
+    'src/gadgets/Gadgets-definition-list.yaml',
+    ':(glob)src/gadgets/*/definition.yaml',
+];
+
+const inferFallbackPaths = (title: string): Array<string> => {
+    if (title === MEDIAWIKI.gadgetsDefinition) {
+        return DEFINITION_PATHSPECS;
+    }
+    if (title.startsWith(`${MEDIAWIKI.prefix}Gadget-`)) {
+        return ['src/gadgets'];
+    }
+    return ['src/global'];
+};
 
 export const deploy = async (options: DeployOptions = {}): Promise<void> => {
-    const pages = options.skipBuild ? await loadDistPages() : (await buildAll()).pages;
+    let pages: Record<string, string>;
+    let sourcePathsByTitle: Record<string, Array<string>> = {};
+
+    if (options.skipBuild) {
+        pages = await loadDistPages();
+    } else {
+        const buildResult = await buildAll();
+        pages = buildResult.pages;
+        sourcePathsByTitle = buildResult.sourcePathsByTitle;
+    }
+
     const currentHashes = hashPages(pages);
 
     const envResult = DeployEnvSchema.safeParse({
@@ -51,13 +72,30 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
         return;
     }
 
-    consola.info(`Deployment plan: ${toUpdate.length} to save, ${toDelete.length} to delete.`);
-    for (const item of toUpdate) {
+    const gitResolver = createGitSummaryResolver();
+    const resolvePaths = (title: string): Array<string> =>
+        sourcePathsByTitle[title] ?? inferFallbackPaths(title);
+
+    const saveTasks = await Promise.all(
+        toUpdate.map(async item => ({
+            ...item,
+            summary: await gitResolver.getSummaryForPaths(resolvePaths(item.title)),
+        })),
+    );
+    const deleteTasks = await Promise.all(
+        toDelete.map(async title => ({
+            title,
+            summary: await gitResolver.getSummaryForPaths(inferFallbackPaths(title)),
+        })),
+    );
+
+    consola.info(`Deployment plan: ${saveTasks.length} to save, ${deleteTasks.length} to delete.`);
+    for (const item of saveTasks) {
         const tag = item.action === 'create' ? '+' : '~';
-        consola.log(`  ${tag} [${item.action}] ${item.title}`);
+        consola.log(`  ${tag} [${item.action}] ${item.title} — ${item.summary}`);
     }
-    for (const title of toDelete) {
-        consola.log(`  - [delete] ${title}`);
+    for (const item of deleteTasks) {
+        consola.log(`  - [delete] ${item.title} — ${item.summary}`);
     }
 
     if (options.dryRun) {
@@ -65,10 +103,9 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
         return;
     }
 
-    const summary = formatSummary(options);
     const [saveFailures, deleteFailures] = await Promise.all([
-        client.savePages(toUpdate, summary),
-        client.deletePages(toDelete, summary),
+        client.savePages(saveTasks),
+        client.deletePages(deleteTasks),
     ]);
 
     const allFailures = [...saveFailures, ...deleteFailures];
@@ -78,8 +115,9 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
         );
     }
 
-    await client.saveDeploymentState(currentHashes, summary);
+    const headSummary = await gitResolver.getHeadSummary();
+    await client.saveDeploymentState(currentHashes, headSummary);
     consola.success(
-        `Deployed ${toUpdate.length} saved and ${toDelete.length} deleted pages successfully.`,
+        `Deployed ${saveTasks.length} saved and ${deleteTasks.length} deleted pages successfully.`,
     );
 };

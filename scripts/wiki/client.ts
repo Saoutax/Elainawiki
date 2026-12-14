@@ -4,10 +4,19 @@ import { MEDIAWIKI, WIKI_CONFIG } from '../config/constants';
 import type { DeployEnv } from '../config/schemas';
 import type { ContentHashMap, DeployUpdateItem } from './diff';
 
+export interface DeploySaveTask extends DeployUpdateItem {
+    summary: string;
+}
+
+export interface DeployDeleteTask {
+    title: string;
+    summary: string;
+}
+
 export interface WikiClient {
     fetchDeploymentState: () => Promise<Record<string, string>>;
-    savePages: (items: Array<DeployUpdateItem>, summary: string) => Promise<Array<string>>;
-    deletePages: (titles: Array<string>, summary: string) => Promise<Array<string>>;
+    savePages: (items: Array<DeploySaveTask>) => Promise<Array<string>>;
+    deletePages: (items: Array<DeployDeleteTask>) => Promise<Array<string>>;
     saveDeploymentState: (state: ContentHashMap, summary: string) => Promise<void>;
 }
 
@@ -31,24 +40,21 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
         return content ? (JSON.parse(content) as Record<string, string>) : {};
     };
 
-    const savePages = async (
-        items: Array<DeployUpdateItem>,
-        summary: string,
-    ): Promise<Array<string>> => {
+    const savePages = async (items: Array<DeploySaveTask>): Promise<Array<string>> => {
         if (items.length === 0) {
             return [];
         }
-        const { failures } = await bot.batchOperation(items, async ({ title, content }) =>
+        const { failures } = await bot.batchOperation(items, async ({ title, content, summary }) =>
             bot.save(title, content, summary, { bot: true, tags: 'Bot' }),
         );
         return Object.entries(failures).map(([item, err]) => `save ${item}: ${err.message}`);
     };
 
-    const deletePages = async (titles: Array<string>, summary: string): Promise<Array<string>> => {
-        if (titles.length === 0) {
+    const deletePages = async (items: Array<DeployDeleteTask>): Promise<Array<string>> => {
+        if (items.length === 0) {
             return [];
         }
-        const { failures } = await bot.batchOperation(titles, async title => {
+        const { failures } = await bot.batchOperation(items, async ({ title, summary }) => {
             try {
                 await bot.delete(title, summary, { tags: 'Bot' });
             } catch (err) {

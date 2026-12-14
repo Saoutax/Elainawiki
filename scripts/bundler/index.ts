@@ -1,5 +1,6 @@
 import { glob, mkdir, rm, writeFile } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative } from 'node:path';
+import process from 'node:process';
 import { consola } from 'consola';
 import { MEDIAWIKI, PATHS } from '../config/constants';
 import { resolveGadgetBuildPlan } from '../gadgets/loader';
@@ -11,29 +12,45 @@ interface BuildTask {
     srcFile: string;
     outFile: string;
     pageTitle: string;
+    baseSourcePaths: Array<string>;
     kind: 'script' | 'css';
 }
 
 export interface BuildResult {
     pages: Record<string, string>;
+    sourcePathsByTitle: Record<string, Array<string>>;
     gadgetCount: number;
     fileCount: number;
 }
+
+const toRepoRelative = (filePath: string): string =>
+    relative(process.cwd(), filePath).replaceAll('\\', '/');
+
+const isUnderSrc = (moduleId: string): boolean => {
+    if (!isAbsolute(moduleId)) {
+        return false;
+    }
+    const rel = relative(PATHS.src, moduleId);
+    return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
+};
 
 const collectDirTasks = async (
     srcDir: string,
     outDir: string,
     patterns: Array<string>,
+    baseSourceDir?: string,
 ): Promise<Array<BuildTask>> => {
     const tasks: Array<BuildTask> = [];
 
     for await (const relFile of glob(patterns, { cwd: srcDir })) {
         const fileName = basename(relFile);
         const outName = fileName.replace(/\.ts$/, '.js');
+        const srcFile = join(srcDir, relFile);
         tasks.push({
-            srcFile: join(srcDir, relFile),
+            srcFile,
             outFile: join(outDir, outName),
             pageTitle: `${MEDIAWIKI.prefix}${outName}`,
+            baseSourcePaths: [toRepoRelative(baseSourceDir ?? srcFile)],
             kind: fileName.endsWith('.css') ? 'css' : 'script',
         });
     }
@@ -45,13 +62,32 @@ const executeTask = async ({
     srcFile,
     outFile,
     pageTitle,
+    baseSourcePaths,
     kind,
-}: BuildTask): Promise<readonly [string, string]> => {
-    const raw = kind === 'css' ? await bundleStyle(srcFile) : await bundleScript(srcFile);
+}: BuildTask): Promise<{
+    pageEntry: readonly [string, string];
+    sourceEntry: readonly [string, Array<string>];
+}> => {
+    let raw: Uint8Array | string;
+    let extraModules: Array<string> = [];
+
+    if (kind === 'css') {
+        raw = await bundleStyle(srcFile);
+    } else {
+        const result = await bundleScript(srcFile);
+        raw = result.code;
+        extraModules = result.moduleIds.filter(isUnderSrc).map(toRepoRelative);
+    }
+
     const wrapped = wrapCode(raw);
     await mkdir(dirname(outFile), { recursive: true });
     await writeFile(outFile, wrapped);
-    return [pageTitle, wrapped.toString('utf8').trim()];
+
+    const uniqueSources = [...new Set([...baseSourcePaths, ...extraModules])];
+    return {
+        pageEntry: [pageTitle, wrapped.toString('utf8').trim()],
+        sourceEntry: [pageTitle, uniqueSources],
+    };
 };
 
 /**
@@ -67,11 +103,12 @@ export const buildAll = async (): Promise<BuildResult> => {
 
     const gadgetTaskGroups = await Promise.all(
         enabledGadgets.map(gadget =>
-            collectDirTasks(gadget.dirPath, join(PATHS.distGadgets, gadget.name), [
-                'Gadget-*.js',
-                'Gadget-*.ts',
-                'Gadget-*.css',
-            ]),
+            collectDirTasks(
+                gadget.dirPath,
+                join(PATHS.distGadgets, gadget.name),
+                ['Gadget-*.js', 'Gadget-*.ts', 'Gadget-*.css'],
+                gadget.dirPath,
+            ),
         ),
     );
     const globalTasks = await collectDirTasks(PATHS.global, PATHS.distGlobal, [
@@ -81,11 +118,19 @@ export const buildAll = async (): Promise<BuildResult> => {
     ]);
 
     const allTasks = [...gadgetTaskGroups.flat(), ...globalTasks];
-    const builtEntries = await Promise.all(allTasks.map(executeTask));
+    const results = await Promise.all(allTasks.map(executeTask));
 
     const pages: Record<string, string> = {
         [MEDIAWIKI.gadgetsDefinition]: definitionText.trim(),
-        ...Object.fromEntries(builtEntries),
+        ...Object.fromEntries(results.map(r => r.pageEntry)),
+    };
+
+    const sourcePathsByTitle: Record<string, Array<string>> = {
+        [MEDIAWIKI.gadgetsDefinition]: [
+            'src/gadgets/Gadgets-definition-list.yaml',
+            ':(glob)src/gadgets/*/definition.yaml',
+        ],
+        ...Object.fromEntries(results.map(r => r.sourceEntry)),
     };
 
     const elapsed = Math.round(performance.now() - start);
@@ -95,6 +140,7 @@ export const buildAll = async (): Promise<BuildResult> => {
 
     return {
         pages,
+        sourcePathsByTitle,
         gadgetCount: enabledGadgets.length,
         fileCount: allTasks.length,
     };
