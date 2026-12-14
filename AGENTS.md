@@ -26,26 +26,7 @@ pnpm run fmt                   # Format repository with oxfmt
 ## Directory Structure
 
 ```text
-scripts/                       # Build & deploy CLI toolchain (TypeScript, Node.js ESM)
-  cli.ts                       # CLI entry (citty + consola): validate | build | deploy
-  config/
-    constants.ts               # Centralized paths, MediaWiki page titles, banner, bot config
-    schemas.ts                 # Zod schemas & inferred types (GadgetDefinition, GadgetList, DeployEnv)
-  gadgets/
-    loader.ts                  # Load & validate definition.yaml + Gadgets-definition-list.yaml
-    formatter.ts               # Render MediaWiki:Gadgets-definition content
-  bundler/
-    index.ts                   # Orchestrate build into dist/ & return in-memory BuildResult
-    script.ts                  # Single-file JS/TS bundling (Rolldown: ES2017/CJS, minified)
-    style.ts                   # CSS bundling & minification (LightningCSS bundleAsync)
-    wrap.ts                    # Banner + /* <nowiki> */ wrapper
-  wiki/
-    client.ts                  # Authenticated mwn bot wrapper (read, batch save/delete, state update)
-    diff.ts                    # node:crypto SHA-256 hashing & deployment diffing (create/update/delete)
-    git.ts                     # simple-git per-path commit & Co-authored-by summary resolver
-    deploy.ts                  # Deployment orchestrator (build/load -> diff -> git summary -> preview/push)
-  __tests__/                   # Unit tests for pure modules (formatter, diff, git)
-
+scripts/                       # Build & deploy CLI toolchain (TypeScript, Node.js ESM; entry: cli.ts)
 src/
   gadgets/
     Gadgets-definition-list.yaml  # Section ordering & inclusion list for MediaWiki:Gadgets-definition
