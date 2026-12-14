@@ -14,11 +14,6 @@
         "sourceMap": true,
         "declaration": true,
         "declarationMap": true,
-        "paths": {
-            "@/*": [
-                "./scripts/*"
-            ]
-        },
         "noUncheckedIndexedAccess": true,
         "exactOptionalPropertyTypes": true,
         "noImplicitReturns": true,

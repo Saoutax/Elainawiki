@@ -1,0 +1,144 @@
+import 'dotenv/config';
+import { consola } from 'consola';
+import { ZodError } from 'zod';
+import { buildAll } from '../bundler';
+import { MEDIAWIKI, PROTECTED_PAGES } from '../config/constants';
+import { DeployEnvSchema, formatZodError } from '../config/schemas';
+import { createWikiClient } from './client';
+import { diffDeploy, hashPages, loadDistArtifacts } from './diff';
+import { createGitSummaryResolver } from './git';
+
+export interface DeployOptions {
+    dryRun?: boolean | undefined;
+    skipBuild?: boolean | undefined;
+    allowDelete?: boolean | undefined;
+}
+
+const DEFINITION_PATHSPECS = [
+    'src/gadgets/Gadgets-definition-list.yaml',
+    ':(glob)src/gadgets/*/definition.yaml',
+];
+
+const inferFallbackPaths = (title: string): Array<string> => {
+    if (title === MEDIAWIKI.gadgetsDefinition) {
+        return DEFINITION_PATHSPECS;
+    }
+    if (title.startsWith(`${MEDIAWIKI.prefix}Gadget-`)) {
+        return ['src/gadgets'];
+    }
+    return ['src/global'];
+};
+
+export const deploy = async (options: DeployOptions = {}): Promise<void> => {
+    const artifacts = options.skipBuild ? await loadDistArtifacts() : await buildAll();
+    const { pages, sourcePathsByTitle } = artifacts;
+    const currentHashes = hashPages(pages);
+
+    const envResult = DeployEnvSchema.safeParse({
+        USERAGENT: process.env['USERAGENT'],
+        PASSWORD: process.env['PASSWORD'],
+    });
+
+    if (!envResult.success) {
+        if (options.dryRun) {
+            consola.info(
+                `Dry-run: missing credentials (${formatZodError(envResult.error)}), skipping remote diff. Built ${Object.keys(currentHashes).length} deployable pages.`,
+            );
+            for (const title of Object.keys(currentHashes)) {
+                consola.log(`  • ${title}`);
+            }
+            return;
+        }
+        const detail =
+            envResult.error instanceof ZodError ? formatZodError(envResult.error) : 'Invalid env';
+        throw new Error(`Missing or invalid deployment credentials: ${detail}`);
+    }
+
+    const allowDelete = options.allowDelete ?? true;
+    const client = await createWikiClient(envResult.data);
+    const oldState = await client.fetchDeploymentState();
+    const { toUpdate, toDelete } = diffDeploy(oldState, currentHashes, allowDelete);
+
+    if (toUpdate.length === 0 && toDelete.length === 0) {
+        consola.info('No changes detected, skipping deployment.');
+        return;
+    }
+
+    const gitResolver = createGitSummaryResolver();
+    const resolvePaths = (title: string): Array<string> =>
+        sourcePathsByTitle[title] ?? inferFallbackPaths(title);
+
+    const saveTasks = await Promise.all(
+        toUpdate.map(async item => ({
+            ...item,
+            summary: await gitResolver.getSummaryForPaths(resolvePaths(item.title)),
+        })),
+    );
+    const deleteTasks = await Promise.all(
+        toDelete.map(async title => ({
+            title,
+            summary: await gitResolver.getSummaryForPaths(inferFallbackPaths(title)),
+        })),
+    );
+
+    consola.info(`Deployment plan: ${saveTasks.length} to save, ${deleteTasks.length} to delete.`);
+    for (const item of saveTasks) {
+        const tag = item.action === 'create' ? '+' : '~';
+        consola.log(`  ${tag} [${item.action}] ${item.title} — ${item.summary}`);
+    }
+    for (const item of deleteTasks) {
+        consola.log(`  - [delete] ${item.title} — ${item.summary}`);
+    }
+
+    if (options.dryRun) {
+        consola.info('Dry-run mode enabled, no changes were pushed to the wiki.');
+        return;
+    }
+
+    const nextState: Record<string, string> = { ...oldState };
+    const saveResult = await client.savePages(saveTasks);
+    for (const title of saveResult.succeeded) {
+        const entry = currentHashes[title];
+        if (entry) {
+            nextState[title] = entry.hash;
+        }
+    }
+
+    const headSummary = await gitResolver.getHeadSummary();
+
+    if (saveResult.failures.length > 0) {
+        if (saveResult.succeeded.length > 0) {
+            await client.saveDeploymentState(nextState, headSummary);
+        }
+        throw new Error(
+            `Deployment aborted after ${saveResult.failures.length} save failure(s) (no pages were deleted):\n${saveResult.failures.join('\n')}`,
+        );
+    }
+
+    const deleteResult = await client.deletePages(deleteTasks);
+    for (const title of deleteResult.succeeded) {
+        delete nextState[title];
+    }
+
+    if (!allowDelete) {
+        for (const [title, hash] of Object.entries(oldState)) {
+            if (!(title in currentHashes) && !PROTECTED_PAGES.has(title)) {
+                nextState[title] = hash;
+            }
+        }
+    }
+
+    if (saveResult.succeeded.length > 0 || deleteResult.succeeded.length > 0) {
+        await client.saveDeploymentState(nextState, headSummary);
+    }
+
+    if (deleteResult.failures.length > 0) {
+        throw new Error(
+            `Deployment completed with ${deleteResult.failures.length} delete failure(s):\n${deleteResult.failures.join('\n')}`,
+        );
+    }
+
+    consola.success(
+        `Deployed ${saveTasks.length} saved and ${deleteTasks.length} deleted pages successfully.`,
+    );
+};
