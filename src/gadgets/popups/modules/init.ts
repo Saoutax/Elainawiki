@@ -12,7 +12,7 @@ import { pg } from './state';
 import { initStrings } from './strings';
 import { initStructures } from './structures';
 import { literalizeRegex } from './tools';
-import type { PopupContainerElement, SpecialPageAlias } from './types';
+import type { SpecialPageAlias } from './types';
 
 export const getMwApi = (): mw.Api => {
     if (!pg.api.client) {
@@ -35,7 +35,7 @@ const setSiteInfo = (): void => {
             pg.wiki.hostname,
         );
     pg.wiki.wikia = /[.]wikia[.]com$/i.test(pg.wiki.hostname);
-    pg.wiki.isLocal = /^localhost/.test(pg.wiki.hostname);
+    pg.wiki.isLocal = pg.wiki.hostname.startsWith('localhost');
     pg.wiki.commons =
         pg.wiki.wikimedia && pg.wiki.hostname !== 'commons.wikimedia.org'
             ? 'commons.wikimedia.org'
@@ -77,12 +77,12 @@ const fetchSpecialPageNames = (): JQuery.Promise<unknown> =>
             uselang: 'content',
             maxage: 3600,
         })
-        .then((data: { query?: { specialpagealiases?: Array<SpecialPageAlias> } }) => {
+        .then((data: { query?: { specialpagealiases?: SpecialPageAlias[] } }) => {
             pg.wiki.specialpagealiases = data.query?.specialpagealiases ?? [];
         });
 
 const buildSpecialPageGroup = (specialPageObj: SpecialPageAlias): string => {
-    const variants: Array<string> = [
+    const variants: string[] = [
         mw.util.escapeRegExp(specialPageObj.realname),
         mw.util.escapeRegExp(encodeURI(specialPageObj.realname)),
     ];
@@ -230,14 +230,13 @@ export const runPopups = (): void => {
 
         const doIt = (): void => {
             for (const link of pg.current.links) {
-                const navpop = link.navpopup as Navpopup | undefined;
-                if (navpop?.isVisible()) {
-                    Navpopup.tracker.addHook(posCheckerHook(navpop));
+                const { navpopup } = link;
+                if (navpopup?.isVisible()) {
+                    Navpopup.tracker.addHook(posCheckerHook(navpopup));
                 }
             }
             $content.each((_, el) => {
-                (el as PopupContainerElement).ranSetupTooltipsAlready = false;
-                setupTooltips(el);
+                setupTooltips(el, false, true);
             });
         };
 

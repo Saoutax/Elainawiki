@@ -21,7 +21,7 @@ type: general
 package: false
 
 rights:
-    - edit
+  - edit
 
 peers: []
 
@@ -30,4 +30,4 @@ dependencies: []
 enable: true
 
 files:
-    - Gadget-Wikiplus-highlight.js
+  - Gadget-Wikiplus-highlight.js

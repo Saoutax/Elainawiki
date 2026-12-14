@@ -13,10 +13,10 @@ actions: []
 categories: []
 
 namespaces:
-    - 8
+  - 8
 
 contentModels:
-    - wikitext
+  - wikitext
 
 type: general
 
@@ -27,10 +27,10 @@ rights: []
 peers: []
 
 dependencies:
-    - mediawiki.util
+  - mediawiki.util
 
 enable: true
 
 files:
-    - Gadget-prettyDefinition.js
-    - Gadget-prettyDefinition.css
+  - Gadget-prettyDefinition.js
+  - Gadget-prettyDefinition.css

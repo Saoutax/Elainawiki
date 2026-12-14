@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { glob, readFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
+import { z } from 'zod';
 import { MEDIAWIKI, PATHS, PROTECTED_PAGES } from '../config/constants';
 
 export interface HashEntry {
@@ -18,13 +19,13 @@ export interface DeployUpdateItem {
 }
 
 export interface DeployDiff {
-    toUpdate: Array<DeployUpdateItem>;
-    toDelete: Array<string>;
+    toUpdate: DeployUpdateItem[];
+    toDelete: string[];
 }
 
 export interface DistArtifacts {
     pages: Record<string, string>;
-    sourcePathsByTitle: Record<string, Array<string>>;
+    sourcePathsByTitle: Record<string, string[]>;
 }
 
 export const sha256 = (content: string): string =>
@@ -52,7 +53,7 @@ export const loadDistArtifacts = async (): Promise<DistArtifacts> => {
         );
     }
 
-    const filePaths: Array<string> = [];
+    const filePaths: string[] = [];
     for await (const relPath of glob('**/*', { cwd: PATHS.dist })) {
         if (relPath === 'manifest.json' || relPath.startsWith('.tmp-')) {
             continue;
@@ -75,11 +76,13 @@ export const loadDistArtifacts = async (): Promise<DistArtifacts> => {
         }),
     );
 
-    let sourcePathsByTitle: Record<string, Array<string>> = {};
+    let sourcePathsByTitle: Record<string, string[]> = {};
     if (existsSync(PATHS.manifest)) {
-        const raw = JSON.parse(await readFile(PATHS.manifest, 'utf8')) as {
-            sourcePathsByTitle?: Record<string, Array<string>>;
-        };
+        const raw = z
+            .object({
+                sourcePathsByTitle: z.record(z.string(), z.array(z.string())).optional(),
+            })
+            .parse(JSON.parse(await readFile(PATHS.manifest, 'utf8')));
         sourcePathsByTitle = raw.sourcePathsByTitle ?? {};
     }
 
@@ -98,8 +101,8 @@ export const diffDeploy = (
     newHash: ContentHashMap,
     allowDelete = true,
 ): DeployDiff => {
-    const toUpdate: Array<DeployUpdateItem> = [];
-    const toDelete: Array<string> = [];
+    const toUpdate: DeployUpdateItem[] = [];
+    const toDelete: string[] = [];
     const hasPreviousState = Object.keys(oldHash).length > 0;
 
     for (const [title, { content, hash }] of Object.entries(newHash)) {

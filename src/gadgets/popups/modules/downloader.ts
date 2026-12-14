@@ -1,5 +1,6 @@
+import type { Navpopup } from './navpopup';
 import { pg } from './state';
-import type { NavpopupLike, PopupDownload, PopupTitle } from './types';
+import type { PopupDownload } from './types';
 
 export class Downloader implements PopupDownload {
     http: XMLHttpRequest | null =
@@ -14,10 +15,7 @@ export class Downloader implements PopupDownload {
     aborted = false;
     method = 'GET';
     async = true;
-    owner?: {
-        article?: PopupTitle;
-        navpopup?: NavpopupLike;
-    };
+    owner?: Navpopup;
 
     constructor(url = '') {
         this.url = url;
@@ -74,7 +72,7 @@ export class Downloader implements PopupDownload {
 
     setCallback(fn: () => void): void {
         if (this.http) {
-            this.http.onreadystatechange = fn;
+            this.http.addEventListener('readystatechange', fn);
         }
     }
 

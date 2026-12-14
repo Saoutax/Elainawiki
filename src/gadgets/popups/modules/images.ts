@@ -5,8 +5,7 @@ import type { Navpopup } from './navpopup';
 import { getValueOf } from './options';
 import { pg } from './state';
 import { popupString } from './strings';
-import { isValidImageName } from './titles';
-import type { Title } from './titles';
+import { isValidImageName, type Title } from './titles';
 import { anyChild, getJsObj, parenSplit, upcaseFirst } from './tools';
 import type { PopupDownload } from './types';
 
@@ -25,11 +24,14 @@ interface ImageInfoEntry {
 }
 
 interface ImageQueryPage {
-    imageinfo?: Array<ImageInfoEntry>;
+    imageinfo?: ImageInfoEntry[];
 }
 
-const toggleSize = function (this: GlobalEventHandlers): void {
-    const imgContainer = this as unknown as HTMLElement;
+const toggleSize = (ev: MouseEvent): void => {
+    const imgContainer = ev.currentTarget;
+    if (!(imgContainer instanceof HTMLElement)) {
+        return;
+    }
     const img = imgContainer.firstChild;
     if (!(img instanceof HTMLImageElement)) {
         return;
@@ -74,10 +76,7 @@ export const popupsInsertImage = (id: number, _navpop: Navpopup, download: Popup
     }
 
     const thumbAction = getValueOf<string>('popupThumbAction');
-    if (
-        thumbAction === 'imagepage' &&
-        (pg.current as { article?: Title }).article?.namespaceId() !== pg.nsImageId
-    ) {
+    if (thumbAction === 'imagepage' && pg.current.article?.namespaceId() !== pg.nsImageId) {
         a.href = imageinfo.descriptionurl;
         popTipsSoonFn(`popupImage${id}`)();
         return;
@@ -86,13 +85,13 @@ export const popupsInsertImage = (id: number, _navpop: Navpopup, download: Popup
     switch (thumbAction) {
         case 'imagepage':
         case 'sizetoggle':
-            a.onclick = toggleSize;
+            a.addEventListener('click', toggleSize);
             a.title = popupString('Toggle image size');
             return;
         case 'linkfull':
             a.href = imageinfo.url;
             a.title = popupString('Open full-size image');
-            return;
+            break;
     }
 };
 
@@ -146,7 +145,7 @@ export const getValidImageFromWikiText = (wikiText: string): string | null => {
 
     let match: RegExpExecArray | null;
     while ((match = imageRe.exec(t))) {
-        const m = match[2] || match[6];
+        const m = match[2] ?? match[6];
         if (m && isValidImageName(m)) {
             matched = m;
             break;
@@ -156,6 +155,6 @@ export const getValidImageFromWikiText = (wikiText: string): string | null => {
     if (!matched) {
         return null;
     }
-    const formattedNs = mw.config.get('wgFormattedNamespaces') as Record<number, string>;
+    const formattedNs = mw.config.get('wgFormattedNamespaces');
     return `${formattedNs[pg.nsImageId] ?? 'File'}:${upcaseFirst(matched)}`;
 };

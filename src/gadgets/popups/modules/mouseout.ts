@@ -16,8 +16,7 @@ export const fuzzyCursorOffMenus = (parent: HTMLElement | null): boolean => {
 };
 
 export const checkPopupPosition = (): void => {
-    const navpop = pg.current.link?.navpopup as Navpopup | undefined;
-    navpop?.limitHorizontalPosition();
+    pg.current.link?.navpopup?.limitHorizontalPosition();
 };
 
 export const restoreTitle = (a: PopupAnchorElement): void => {

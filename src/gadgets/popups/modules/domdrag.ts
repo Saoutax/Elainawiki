@@ -5,20 +5,25 @@ interface DragState {
     dragging: boolean;
     lastMouseX: number;
     lastMouseY: number;
-    prevOnMouseMove: ((this: GlobalEventHandlers, ev: MouseEvent) => unknown) | null;
 }
 
 export class Drag {
     startCondition: ((e: MouseEvent) => boolean) | null = null;
     endHook: ((x: number, y: number) => void) | null = null;
     private state: DragState | null = null;
+    private readonly handleMouseMove = (moveEv: MouseEvent): void => {
+        this.drag(moveEv);
+    };
+    private readonly handleMouseUp = (): void => {
+        this.end();
+    };
 
     init(handle: HTMLElement, root?: HTMLElement): void {
         const targetRoot = root ?? handle;
-        if (Number.isNaN(parseInt(targetRoot.style.left, 10))) {
+        if (Number.isNaN(Number.parseInt(targetRoot.style.left, 10))) {
             targetRoot.style.left = '0px';
         }
-        if (Number.isNaN(parseInt(targetRoot.style.top, 10))) {
+        if (Number.isNaN(Number.parseInt(targetRoot.style.top, 10))) {
             targetRoot.style.top = '0px';
         }
 
@@ -29,32 +34,32 @@ export class Drag {
             dragging: false,
             lastMouseX: 0,
             lastMouseY: 0,
-            prevOnMouseMove: null,
         };
         this.state = state;
 
-        handle.onmousedown = (e: MouseEvent): boolean => {
+        handle.addEventListener('mousedown', (e: MouseEvent): void => {
             if (!this.state || (this.startCondition && !this.startCondition(e))) {
-                return true;
+                return;
             }
+            e.preventDefault();
             this.state.lastMouseX = e.clientX;
             this.state.lastMouseY = e.clientY;
-            this.state.prevOnMouseMove = document.onmousemove;
             this.state.dragging = true;
 
-            document.onmousemove = (moveEv: MouseEvent): boolean => this.drag(moveEv);
-            document.onmouseup = (): void => this.end();
-            return false;
-        };
+            document.addEventListener('mousemove', this.handleMouseMove);
+            document.addEventListener('mouseup', this.handleMouseUp);
+        });
     }
 
-    private drag(e: MouseEvent): boolean {
+    private drag(e: MouseEvent): void {
         const state = this.state;
         if (!state) {
-            return false;
+            return;
         }
-        const y = parseInt(state.vmode ? state.root.style.top : state.root.style.bottom, 10) || 0;
-        const x = parseInt(state.hmode ? state.root.style.left : state.root.style.right, 10) || 0;
+        const y =
+            Number.parseInt(state.vmode ? state.root.style.top : state.root.style.bottom, 10) || 0;
+        const x =
+            Number.parseInt(state.hmode ? state.root.style.left : state.root.style.right, 10) || 0;
         const nx = x + (e.clientX - state.lastMouseX) * (state.hmode ? 1 : -1);
         const ny = y + (e.clientY - state.lastMouseY) * (state.vmode ? 1 : -1);
 
@@ -62,7 +67,6 @@ export class Drag {
         state.root.style[state.vmode ? 'top' : 'bottom'] = `${ny}px`;
         state.lastMouseX = e.clientX;
         state.lastMouseY = e.clientY;
-        return false;
     }
 
     private end(): void {
@@ -70,12 +74,12 @@ export class Drag {
         if (!state) {
             return;
         }
-        document.onmousemove = state.prevOnMouseMove;
-        document.onmouseup = null;
+        document.removeEventListener('mousemove', this.handleMouseMove);
+        document.removeEventListener('mouseup', this.handleMouseUp);
         state.dragging = false;
         if (this.endHook) {
-            const x = parseInt(state.root.style[state.hmode ? 'left' : 'right'], 10) || 0;
-            const y = parseInt(state.root.style[state.vmode ? 'top' : 'bottom'], 10) || 0;
+            const x = Number.parseInt(state.root.style[state.hmode ? 'left' : 'right'], 10) || 0;
+            const y = Number.parseInt(state.root.style[state.vmode ? 'top' : 'bottom'], 10) || 0;
             this.endHook(x, y);
         }
     }

@@ -6,7 +6,7 @@
     }
 
     interface CacheEntry {
-        groups: Array<string>;
+        groups: string[];
         ts: number;
     }
 
@@ -15,7 +15,7 @@
             users?: Array<{
                 name?: string;
                 missing?: boolean;
-                groups?: Array<string>;
+                groups?: string[];
             }>;
         };
     }
@@ -39,11 +39,9 @@
     const cache = new Map<string, CacheEntry>();
     const CACHE_TTL = 5 * 60 * 1000;
 
-    const getUserGroups = async (
-        usernames: Array<string>,
-    ): Promise<Record<string, Array<string>>> => {
-        const uncached: Array<string> = [];
-        const result: Record<string, Array<string>> = {};
+    const getUserGroups = async (usernames: string[]): Promise<Record<string, string[]>> => {
+        const uncached: string[] = [];
+        const result: Record<string, string[]> = {};
 
         for (const name of usernames) {
             const entry = cache.get(name);
@@ -74,14 +72,14 @@
                     cache.set(user.name!, { groups, ts: Date.now() });
                 }
             }
-        } catch (e) {
-            console.warn('获取用户组信息失败:', e);
+        } catch (error) {
+            console.warn('获取用户组信息失败:', error);
         }
 
         return result;
     };
 
-    const createIndicator = (groups: Array<string>): HTMLElement | null => {
+    const createIndicator = (groups: string[]): HTMLElement | null => {
         if (!groups?.length) {
             return null;
         }
@@ -101,7 +99,7 @@
                     title: cfg.name,
                 });
                 span.style.cssText = `color:${cfg.color};cursor:help${i ? ';margin-left:1px' : ''}`;
-                sup.appendChild(span);
+                sup.append(span);
             });
 
         return sup;
@@ -117,10 +115,10 @@
             return;
         }
 
-        const linkMap = new Map<string, Array<HTMLAnchorElement>>();
+        const linkMap = new Map<string, HTMLAnchorElement[]>();
 
         for (const link of links) {
-            link.dataset['gp'] = '1';
+            link.dataset.gp = '1';
             let name = '';
 
             if (link.classList.contains('mw-userlink')) {
@@ -129,7 +127,7 @@
                     name = decodeURIComponent(m[1]).replace(/_/g, ' ');
                 }
             } else {
-                name = link.textContent!.trim();
+                name = link.textContent.trim();
             }
 
             if (!name) {
@@ -164,8 +162,8 @@
                 mutations.some(m =>
                     Array.from(m.addedNodes).some(
                         n =>
-                            n.nodeType === 1 &&
-                            (n as Element).querySelector?.('.mw-userlink, .plainlinks .userlink'),
+                            n instanceof Element &&
+                            Boolean(n.querySelector('.mw-userlink, .plainlinks .userlink')),
                     ),
                 )
             ) {

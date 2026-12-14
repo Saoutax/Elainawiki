@@ -30,7 +30,7 @@ export class Previewmaker {
 
     setData(): void {
         const maxSize = Math.max(10000, 2 * this.maxCharacters);
-        this.data = this.originalData.substring(0, maxSize);
+        this.data = this.originalData.slice(0, maxSize);
     }
 
     private stripBalanced(opening: string, closing: string): void {
@@ -71,13 +71,13 @@ export class Previewmaker {
 
         while ((match = reLinks.exec(data))) {
             const target = match[1] ?? '';
-            const label = (match[2] ? match[2] : target) + (match[3] ?? '');
-            result +=
-                pg.escapeQuotesHTML(data.substring(lastIndex, match.index)) +
-                `<a href="${articleBase}${pg.escapeQuotesHTML(target)}">${pg.escapeQuotesHTML(label)}</a>`;
+            const label =
+                (match[2] !== undefined && match[2].length > 0 ? match[2] : target) +
+                (match[3] ?? '');
+            result += `${pg.escapeQuotesHTML(data.slice(lastIndex, match.index))}<a href="${articleBase}${pg.escapeQuotesHTML(target)}">${pg.escapeQuotesHTML(label)}</a>`;
             lastIndex = reLinks.lastIndex;
         }
-        result += pg.escapeQuotesHTML(data.substring(lastIndex));
+        result += pg.escapeQuotesHTML(data.slice(lastIndex));
         return result;
     }
 
@@ -85,9 +85,9 @@ export class Previewmaker {
         const reAes = /\/\* *(.*?) *\*\//g;
         const match = reAes.exec(this.data);
         if (match) {
-            const prefix = this.data.substring(0, Math.max(0, match.index - 1));
+            const prefix = this.data.slice(0, Math.max(0, match.index - 1));
             const section = match[1] ?? '';
-            const postfix = this.data.substring(reAes.lastIndex);
+            const postfix = this.data.slice(reAes.lastIndex);
 
             let start = "<span class='autocomment'>";
             let end = '</span>';
@@ -158,12 +158,12 @@ export class Previewmaker {
         const a = document.createElement('a');
         a.className = 'popupMoreLink';
         a.innerHTML = popupString('more...');
-        a.onclick = () => {
+        a.addEventListener('click', () => {
             this.maxCharacters += 2000;
             this.maxSentences += 20;
             this.setData();
             this.showPreview();
-        };
+        });
         return a;
     }
 }

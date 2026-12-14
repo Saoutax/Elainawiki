@@ -5,6 +5,9 @@ import { getValueOf } from './options';
 import { pg } from './state';
 import { parseParams, Title } from './titles';
 import { parenSplit, simplePrintf } from './tools';
+import type { StructureContext } from './types';
+
+export type { PopupStructure, StructureContext, StructureEntryFn } from './types';
 
 export type SetupTooltipsFn = (
     container: HTMLElement | Document | null,
@@ -14,27 +17,12 @@ export type SetupTooltipsFn = (
 ) => void;
 
 let setupTooltipsHandler: SetupTooltipsFn | null = null;
+let currentLayout: unknown[] = [];
+let currentRedirSpans: string[] = [];
 
 export const registerSetupTooltips = (fn: SetupTooltipsFn): void => {
     setupTooltipsHandler = fn;
 };
-
-export interface StructureContext {
-    article: Title;
-    hint: string | null;
-    oldid: string | null;
-    rcid: string | null;
-    navpop: Navpopup;
-    params: Record<string, string | null>;
-}
-
-export type StructureEntryFn = (ctx: StructureContext) => string;
-
-export interface PopupStructure {
-    popupLayout: () => Array<unknown>;
-    popupRedirSpans?: () => Array<string>;
-    [key: string]: unknown;
-}
 
 const classAliases: Record<string, string> = {
     popupSecondPreview: 'popupPreview',
@@ -56,7 +44,7 @@ export const setPopupHTML = (
         if (typeof str === 'string') {
             popupElement.innerHTML += str;
         } else {
-            popupElement.appendChild(str);
+            popupElement.append(str);
         }
         onSuccess?.();
         setTimeout(checkPopupPosition, 100);
@@ -96,8 +84,8 @@ export const setPopupTipsAndHTML = (
     );
 };
 
-const flatten = (list: Array<unknown>, start = 0): Array<unknown> => {
-    const ret: Array<unknown> = [];
+const flatten = (list: unknown[], start = 0): unknown[] => {
+    const ret: unknown[] = [];
     for (let i = start; i < list.length; ++i) {
         const item = list[i];
         if (Array.isArray(item)) {
@@ -114,14 +102,14 @@ export const emptySpanHTML = (
     tag = 'span',
     classname?: string,
 ): string => {
-    let cls = classname || classAliases[name] || name;
+    let cls = classname ?? classAliases[name] ?? name;
     if (name === getValueOf<string | false>('popupDragHandle')) {
         cls += ' popupDragHandle';
     }
     return simplePrintf('<%s id="%s" class="%s"></%s>', [tag, `${name}${id}`, cls, tag]);
 };
 
-const makeEmptySpans = (list: Array<unknown>, navpop: Navpopup): string => {
+const makeEmptySpans = (list: unknown[], navpop: Navpopup): string => {
     let ret = '';
     for (const item of list) {
         if (typeof item === 'string') {
@@ -129,8 +117,10 @@ const makeEmptySpans = (list: Array<unknown>, navpop: Navpopup): string => {
         } else if (Array.isArray(item) && item.length > 0) {
             ret = parenSplit(ret, /(<\/[^>]*?>$)/).join(makeEmptySpans(item, navpop));
         } else if (item && typeof item === 'object' && 'nodeType' in item && 'name' in item) {
-            const obj = item as { name: string; nodeType: string };
-            ret += emptySpanHTML(obj.name, navpop.idNumber, obj.nodeType);
+            const { name, nodeType } = item;
+            if (typeof name === 'string' && typeof nodeType === 'string') {
+                ret += emptySpanHTML(name, navpop.idNumber, nodeType);
+            }
         }
     }
     return ret;
@@ -138,17 +128,17 @@ const makeEmptySpans = (list: Array<unknown>, navpop: Navpopup): string => {
 
 export const popupHTML = (a: { navpopup: Navpopup }): string => {
     const structureName = getValueOf<string>('popupStructure');
-    const structure = pg.structures[structureName] as PopupStructure | undefined;
+    const structure = pg.structures[structureName];
     if (!structure || typeof structure !== 'object') {
-        pg.option['popupStructure'] = pg.optionDefault['popupStructure'];
+        pg.option.popupStructure = pg.optionDefault.popupStructure;
         return popupHTML(a);
     }
     if (typeof structure.popupLayout !== 'function') {
         return 'Bad layout';
     }
     const layout = structure.popupLayout();
-    pg.structures['_layout'] = layout;
-    pg.structures['_redirSpans'] =
+    currentLayout = layout;
+    currentRedirSpans =
         typeof structure.popupRedirSpans === 'function' ? structure.popupRedirSpans() : [];
     return makeEmptySpans(layout, a.navpopup);
 };
@@ -170,10 +160,11 @@ export const fillEmptySpans = (args: {
         article = args.redirTarget;
     } else if (a) {
         article = new Title().fromAnchor(a);
-        hint = a.originalTitle || article.hintValue();
+        hint =
+            a.originalTitle && a.originalTitle.length > 0 ? a.originalTitle : article.hintValue();
         params = parseParams(a.href);
-        oldid = getValueOf<boolean>('popupHistoricalLinks') ? (params['oldid'] ?? null) : null;
-        rcid = params['rcid'] ?? null;
+        oldid = getValueOf<boolean>('popupHistoricalLinks') ? (params.oldid ?? null) : null;
+        rcid = params.rcid ?? null;
     } else {
         return;
     }
@@ -188,15 +179,14 @@ export const fillEmptySpans = (args: {
     };
 
     const structureName = getValueOf<string>('popupStructure');
-    const structure = pg.structures[structureName] as PopupStructure | undefined;
+    const structure = pg.structures[structureName];
     if (!structure || typeof structure !== 'object') {
         setPopupHTML(`Unknown structure: ${structureName}`, 'popupError', args.navpopup.idNumber);
         return;
     }
 
-    const layout = (pg.structures['_layout'] as Array<unknown> | undefined) ?? [];
-    const spans = flatten(layout);
-    const redirs = (pg.structures['_redirSpans'] as Array<string> | undefined) ?? [];
+    const spans = flatten(currentLayout);
+    const redirs = currentRedirSpans;
 
     for (const span of spans) {
         if (typeof span !== 'string') {
@@ -217,7 +207,10 @@ export const fillEmptySpans = (args: {
         const setFn = isActiveNav ? setPopupTipsAndHTML : setPopupHTML;
         if (typeof structurefn === 'function') {
             log(`running ${span}(${ctx.article.toString()})`);
-            setFn((structurefn as StructureEntryFn)(ctx), span, args.navpopup.idNumber);
+            const out = structurefn(ctx);
+            if (typeof out === 'string') {
+                setFn(out, span, args.navpopup.idNumber);
+            }
         } else if (typeof structurefn === 'string') {
             setFn(structurefn, span, args.navpopup.idNumber);
         } else {

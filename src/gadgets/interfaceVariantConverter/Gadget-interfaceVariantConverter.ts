@@ -20,7 +20,7 @@ interface OpenCCNamespace {
 declare const OpenCC: OpenCCNamespace;
 
 interface AivcConfig {
-    main: Array<string>;
+    main: string[];
     dependent: Record<string, string>;
     noteTA: Record<string, string>;
     autoPopulate: boolean;
@@ -28,7 +28,7 @@ interface AivcConfig {
     manualAction: Record<string, ((text: string) => string) | undefined>;
     watchlist: string;
     noteTAStr?: string;
-    dependentInv?: Record<string, Array<string>>;
+    dependentInv?: Record<string, string[]>;
 }
 
 interface AivcDialogData {
@@ -40,21 +40,26 @@ interface AivcDialogConfig extends OO.ui.ProcessDialog.ConfigOptions {
     data: AivcDialogData;
 }
 
-interface ParseWikitextResponse {
-    parse: {
-        wikitext: {
-            '*': string;
-        };
-    };
-}
+const toParams = (obj: Record<string, string>): string =>
+    Object.entries(obj)
+        .map(([k, v]) => `${k}=${v}`)
+        .join('|');
 
-interface ParseTextResponse {
-    parse: {
-        text: {
-            '*': string;
-        };
-    };
-}
+const extractParsedStar = (result: unknown, key: 'wikitext' | 'text'): string => {
+    if (typeof result !== 'object' || result === null || !('parse' in result)) {
+        return '';
+    }
+    const { parse } = result;
+    if (typeof parse !== 'object' || parse === null || !(key in parse)) {
+        return '';
+    }
+    const field = Reflect.get(parse, key);
+    if (typeof field !== 'object' || field === null || !('*' in field)) {
+        return '';
+    }
+    const star = Reflect.get(field, '*');
+    return typeof star === 'string' ? star : '';
+};
 
 // WARNING: This script would break if source wikitext contains <pre> tags, won't fix.
 $(() =>
@@ -63,11 +68,7 @@ $(() =>
             'wgPageName',
             'wgUserName',
             'wgArticleId',
-        ]) as {
-            wgPageName: string;
-            wgUserName: string | null;
-            wgArticleId: number;
-        };
+        ]);
 
         const basepage = wgPageName.replace(/\/.*?$/, '');
         const api = new mw.Api();
@@ -93,22 +94,17 @@ $(() =>
         let prepopContent = '';
         if (lrAivc.autoPopulate) {
             try {
-                const result = (await api.get({
+                const result: unknown = await api.get({
                     action: 'parse',
                     assertuser: wgUserName ?? undefined,
                     pageid: wgArticleId,
                     prop: 'wikitext',
-                })) as ParseWikitextResponse;
-                prepopContent = result.parse.wikitext['*'];
+                });
+                prepopContent = extractParsedStar(result, 'wikitext');
             } catch {
                 /* silent */
             }
         }
-
-        const toParams = (obj: Record<string, string>): string =>
-            Object.entries(obj)
-                .map(([k, v]) => `${k}=${v}`)
-                .join('|');
 
         const variantPage = (variant: string): string =>
             variant === '(main)' ? basepage : `${basepage}/${variant}`;
@@ -124,11 +120,9 @@ $(() =>
             noOCC: /<!--noOCC-->([\s\S]*?)<!--\/noOCC-->/gi,
         };
 
-        const escapeWikitext = (
-            original: string,
-        ): { replaced: string; mappings: Array<string> } => {
-            const nowikis: Array<string> = [];
-            const mappings: Array<string> = [];
+        const escapeWikitext = (original: string): { replaced: string; mappings: string[] } => {
+            const nowikis: string[] = [];
+            const mappings: string[] = [];
             const push = (val: string): number => mappings.push(val) - 1;
 
             let t = original;
@@ -192,8 +186,8 @@ $(() =>
             return { replaced: t, mappings };
         };
 
-        const restoreWikitext = (original: string, mappings: Array<string>): string => {
-            const nowikis: Array<string> = [];
+        const restoreWikitext = (original: string, mappings: string[]): string => {
+            const nowikis: string[] = [];
             let t = original;
 
             // Strip nowiki temporarily
@@ -284,8 +278,8 @@ $(() =>
 
             declare $body: JQuery;
             declare actions: OO.ui.ActionSet;
-            private config: AivcConfig;
-            private prepopContent: string;
+            private readonly config: AivcConfig;
+            private readonly prepopContent: string;
             private configPanel!: OO.ui.PanelLayout;
             private confirmPanel!: OO.ui.PanelLayout;
             private ogText!: OO.ui.MultilineTextInputWidget;
@@ -297,7 +291,7 @@ $(() =>
             private textInputs: Record<string, OO.ui.MultilineTextInputWidget> = {};
 
             constructor({ data, ...config }: AivcDialogConfig) {
-                super({ data, ...config } as OO.ui.ProcessDialog.ConfigOptions);
+                super({ data, ...config });
                 this.config = data.config;
                 this.prepopContent = data.prepopContent;
             }
@@ -363,9 +357,7 @@ $(() =>
             }
 
             override getBodyHeight(): number {
-                return (
-                    (this.stackLayout.getCurrentItem()?.$element.outerHeight(true) as number) ?? 0
-                );
+                return this.stackLayout.getCurrentItem()?.$element.outerHeight(true) ?? 0;
             }
 
             override getSetupProcess(data?: unknown): OO.ui.Process {
@@ -423,20 +415,23 @@ $(() =>
                     return super.getActionProcess(action);
                 }
 
-                return new OO.ui.Process(
-                    (async () => {
+                return new OO.ui.Process(() => {
+                    const deferred = $.Deferred<void>();
+                    void (async () => {
                         try {
                             await handler();
-                        } catch (e) {
-                            if (e instanceof OO.ui.Error) {
-                                throw e;
+                            deferred.resolve();
+                        } catch (error) {
+                            if (error instanceof OO.ui.Error) {
+                                deferred.reject(error);
+                                return;
                             }
-                            console.error('[VariantConverter] Error:', e);
-                            throw new OO.ui.Error(String(e));
+                            console.error('[VariantConverter] Error:', error);
+                            deferred.reject(new OO.ui.Error(String(error)));
                         }
-                    })() as unknown as JQuery.Promise<void>,
-                    this,
-                );
+                    })();
+                    return deferred.promise();
+                }, this);
             }
 
             #applyConfigFromUI(): void {
@@ -455,7 +450,7 @@ $(() =>
             }
 
             #buildDependentInv(): void {
-                const dependentInv: Record<string, Array<string>> = {};
+                const dependentInv: Record<string, string[]> = {};
                 this.config.dependentInv = dependentInv;
 
                 for (const v of this.config.main) {
@@ -530,7 +525,7 @@ $(() =>
                         .filter(v => v !== '(main)')
                         .map(async variant => {
                             const wikitext = `{{NoteTA|${this.config.noteTAStr ?? ''}}}<pre id="converted">-{}-${replaced}</pre>`;
-                            const result = (await api.post({
+                            const result: unknown = await api.post({
                                 action: 'parse',
                                 assertuser: wgUserName ?? undefined,
                                 text: wikitext,
@@ -539,9 +534,9 @@ $(() =>
                                 uselang: variant,
                                 disablelimitreport: true,
                                 pst: true,
-                            })) as ParseTextResponse;
+                            });
 
-                            const parsed = $($.parseHTML(result.parse.text['*']));
+                            const parsed = $($.parseHTML(extractParsedStar(result, 'text')));
                             let converted = parsed.find('#converted').text();
 
                             if (this.config.useOpenCC) {
@@ -556,7 +551,7 @@ $(() =>
             }
 
             #applyOpenCC(text: string, variant: string): string {
-                const occMappings: Array<string> = [];
+                const occMappings: string[] = [];
                 let t = text.replace(
                     REGEXP.noOCC,
                     (_, c: string) => `<!--noOCC-->${occMappings.push(c) - 1}<!--/noOCC-->`,

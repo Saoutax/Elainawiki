@@ -4,6 +4,11 @@ declare global {
     }
 }
 
+const codeToUrl = (code: string): string => {
+    const blob = new Blob([code], { type: 'text/plain' });
+    return URL.createObjectURL(blob);
+};
+
 (() => {
     const localObjectStorage = new LocalObjectStorage('AnnTools-libCachedCode', {
         expires: [30, 'days'],
@@ -14,13 +19,12 @@ declare global {
             localStorage.removeItem(key);
         }
     }
-    const codeToUrl = (code: string): string => {
-        const blob = new Blob([code], { type: 'text/plain' });
-        return URL.createObjectURL(blob);
-    };
     const getCachedCode = async (url: string): Promise<string> => {
-        const cached = localObjectStorage.getItem<{ code?: unknown }>(`${url}`); // 读取缓存
-        const cachedCode = cached?.code;
+        const cached = localObjectStorage.getItem(url); // 读取缓存
+        const cachedCode =
+            typeof cached === 'object' && cached !== null && 'code' in cached
+                ? cached.code
+                : undefined;
         const code = typeof cachedCode === 'string' ? cachedCode : await (await fetch(url)).text();
         localObjectStorage.setItem(`AnnTools-libCachedCode:${url}`, { code }); // 设置缓存
         return code;
@@ -44,7 +48,7 @@ declare global {
             mw.loader.addStyleTag(await getCachedCode(url));
         }
     };
-    const batchInjectCachedCode = (urls: Array<string>, type: string): Promise<Array<void>> =>
+    const batchInjectCachedCode = (urls: string[], type: string): Promise<void[]> =>
         Promise.all(urls.map(url => injectCachedCode(url, type)));
 
     window.libCachedCode = {

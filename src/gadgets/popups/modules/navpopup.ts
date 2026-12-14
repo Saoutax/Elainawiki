@@ -2,7 +2,7 @@ import { log } from './debug';
 import { Drag } from './domdrag';
 import type { Downloader } from './downloader';
 import { dispatchPopupAction } from './links';
-import type { NavpopupLike, PopupAnchorElement, PopupTitle } from './types';
+import type { DiffData, NavpopupLike, PopupAnchorElement, PopupTitle } from './types';
 
 export type TrackerHook = (x: number, y: number) => boolean;
 
@@ -15,8 +15,7 @@ export class Mousetracker {
     y = 0;
     private lastHookX = -100;
     private lastHookY = -100;
-    private hooks: Array<TrackerHook> = [];
-    private savedHandler: ((this: GlobalEventHandlers, ev: MouseEvent) => unknown) | null = null;
+    private hooks: TrackerHook[] = [];
 
     addHook(fn: TrackerHook): void {
         this.hooks.push(fn);
@@ -26,9 +25,9 @@ export class Mousetracker {
         if (!this.hooks.length) {
             return;
         }
-        const remaining: Array<TrackerHook> = [];
+        const remaining: TrackerHook[] = [];
         for (const hook of this.hooks) {
-            if (hook(this.x, this.y) !== true) {
+            if (!hook(this.x, this.y)) {
                 remaining.push(hook);
             }
         }
@@ -75,15 +74,16 @@ export class Mousetracker {
         }
     }
 
+    private readonly onMouseMove = (e: MouseEvent): void => {
+        this.track(e);
+    };
+
     enable(): void {
         if (this.active) {
             return;
         }
         this.active = true;
-        this.savedHandler = document.onmousemove;
-        document.onmousemove = (e: MouseEvent) => {
-            this.track(e);
-        };
+        document.addEventListener('mousemove', this.onMouseMove);
         if (this.loopDelay) {
             this.timer = setInterval(() => {
                 this.runHooks();
@@ -95,7 +95,7 @@ export class Mousetracker {
         if (!this.active) {
             return;
         }
-        document.onmousemove = typeof this.savedHandler === 'function' ? this.savedHandler : null;
+        document.removeEventListener('mousemove', this.onMouseMove);
         if (this.timer) {
             clearInterval(this.timer);
             this.timer = null;
@@ -130,17 +130,24 @@ export class Navpopup implements NavpopupLike {
     pending = 0;
     parentAnchor?: PopupAnchorElement;
     article?: PopupTitle;
+    delay?: number;
+    redir?: number;
+    originalArticle?: PopupTitle;
+    redirTarget?: PopupTitle;
+    hasPopupMenu?: boolean;
+    diffData?: DiffData;
     stopPopupTimer: ReturnType<typeof setInterval> | null = null;
     mouseLeavingTime: number | null = null;
     mainDiv!: HTMLDivElement;
 
-    private hooks: Record<'create' | 'unhide' | 'hide', Array<NavpopupHookEntry | null>> = {
-        create: [],
-        unhide: [],
-        hide: [],
-    };
+    private readonly hooks: Record<'create' | 'unhide' | 'hide', Array<NavpopupHookEntry | null>> =
+        {
+            create: [],
+            unhide: [],
+            hide: [],
+        };
     private hookIds: Record<string, boolean> = {};
-    private downloads: Array<Downloader> = [];
+    private downloads: Downloader[] = [];
     private showSoonStableTimer: ReturnType<typeof setInterval> | null = null;
     private stableX = -10000;
     private stableY = -10000;
@@ -251,13 +258,13 @@ export class Navpopup implements NavpopupLike {
     }
 
     runHooks(key: string, when = 'after'): void {
-        const keyHooks = this.hooks[key as 'create' | 'unhide' | 'hide'];
-        if (!keyHooks) {
+        if (key !== 'create' && key !== 'unhide' && key !== 'hide') {
             return;
         }
+        const keyHooks = this.hooks[key];
         for (let i = 0; i < keyHooks.length; ++i) {
             const entry = keyHooks[i];
-            if (entry && entry.when === when) {
+            if (entry?.when === when) {
                 if (entry.hook.call(this) === true) {
                     if (entry.hookId) {
                         delete this.hookIds[entry.hookId];
@@ -269,10 +276,10 @@ export class Navpopup implements NavpopupLike {
     }
 
     addHook(hook: () => boolean | void, key: string, when = 'after', uid?: string): void {
-        const keyHooks = this.hooks[key as 'create' | 'unhide' | 'hide'];
-        if (!keyHooks) {
+        if (key !== 'create' && key !== 'unhide' && key !== 'hide') {
             return;
         }
+        const keyHooks = this.hooks[key];
         let hookId: string | null = null;
         if (uid) {
             hookId = [key, when, uid].join('|');
@@ -305,7 +312,7 @@ export class Navpopup implements NavpopupLike {
         mainDiv.className = 'navpopup';
 
         this.mainDiv = mainDiv;
-        document.body.appendChild(mainDiv);
+        document.body.append(mainDiv);
         this.runHooks('create', 'after');
     }
 
@@ -315,7 +322,7 @@ export class Navpopup implements NavpopupLike {
         }
         const drag = new Drag();
         if (!handleName) {
-            drag.startCondition = (e: MouseEvent): boolean => Boolean(e.shiftKey);
+            drag.startCondition = (e: MouseEvent): boolean => e.shiftKey;
         }
         const dragHandle =
             (handleName ? document.getElementById(handleName) : null) ?? this.mainDiv;

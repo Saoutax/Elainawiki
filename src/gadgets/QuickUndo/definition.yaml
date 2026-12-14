@@ -21,7 +21,7 @@ type: general
 package: false
 
 rights:
-    - rollback
+  - rollback
 
 peers: []
 
@@ -30,4 +30,4 @@ dependencies: []
 enable: true
 
 files:
-    - Gadget-QuickUndo.js
+  - Gadget-QuickUndo.js

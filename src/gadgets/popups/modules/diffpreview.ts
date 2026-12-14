@@ -10,24 +10,7 @@ import { pg } from './state';
 import { popupString, tprintf } from './strings';
 import type { Title } from './titles';
 import { getJsObj, simplePrintf } from './tools';
-import type { PopupDownload } from './types';
-
-interface DiffRevision {
-    revid: number;
-    timestamp: string;
-    slots?: {
-        main?: {
-            content?: string;
-        };
-    };
-}
-
-interface NavpopWithDiff extends Navpopup {
-    diffData?: {
-        oldRev: { revid?: number | undefined; revision?: DiffRevision | undefined };
-        newRev: { revid?: number | undefined; revision?: DiffRevision | undefined };
-    };
-}
+import type { DiffRevision, PopupDownload } from './types';
 
 let pendingTaskFn: ((navpop: Navpopup) => void) | null = null;
 let completedTaskFn: ((navpop: Navpopup) => void) | null = null;
@@ -44,10 +27,10 @@ export const registerDiffPreviewDeps = (deps: {
 };
 
 const stripOuterCommonLines = (
-    a: Array<string>,
-    b: Array<string>,
+    a: string[],
+    b: string[],
     context: number,
-): { a: Array<string>; b: Array<string> } => {
+): { a: string[]; b: string[] } => {
     let i = 0;
     while (i < a.length && i < b.length && a[i] === b[i]) {
         ++i;
@@ -78,13 +61,13 @@ const diffDatesTableRow = (revision: DiffRevision | undefined, label: string): s
     return simplePrintf('<tr><td>%s</td><td>%s</td></tr>', [revlink, txt]);
 };
 
-const diffDatesTable = (navpop: NavpopWithDiff): string =>
-    '<table class="popup_diff_dates">' +
-    diffDatesTableRow(navpop.diffData?.newRev.revision, tprintf('New revision', [])) +
-    diffDatesTableRow(navpop.diffData?.oldRev.revision, tprintf('Old revision', [])) +
-    '</table>';
+const diffDatesTable = (navpop: Navpopup): string =>
+    `<table class="popup_diff_dates">${diffDatesTableRow(
+        navpop.diffData?.newRev.revision,
+        tprintf('New revision', []),
+    )}${diffDatesTableRow(navpop.diffData?.oldRev.revision, tprintf('Old revision', []))}</table>`;
 
-const insertDiff = (navpop: NavpopWithDiff): void => {
+const insertDiff = (navpop: Navpopup): void => {
     const oldContent = navpop.diffData?.oldRev.revision?.slots?.main?.content ?? '';
     const newContent = navpop.diffData?.newRev.revision?.slots?.main?.content ?? '';
     const contextLines = getValueOf<number>('popupDiffContextLines') || 2;
@@ -121,15 +104,15 @@ const insertDiff = (navpop: NavpopWithDiff): void => {
 };
 
 const doneDiff = (download: PopupDownload): void => {
-    const navpop = download.owner as NavpopWithDiff | undefined;
-    if (!navpop || !navpop.diffData) {
+    const navpop = download.owner;
+    if (!navpop?.diffData) {
         return;
     }
     completedTaskFn?.(navpop);
 
     try {
         const jsObj = getJsObj(download.data) as {
-            query?: { pages?: Array<{ revisions?: Array<DiffRevision> }> };
+            query?: { pages?: Array<{ revisions?: DiffRevision[] }> };
         } | null;
         const pages = jsObj?.query?.pages ?? [];
         const revisions = pages.flatMap(p => p.revisions ?? []);
@@ -153,8 +136,8 @@ export const loadDiff = (
     diff: string,
     navpop: Navpopup,
 ): void => {
-    const diffNavpop = navpop as NavpopWithDiff;
-    diffNavpop.diffData = { oldRev: {}, newRev: {} };
+    navpop.diffData = { oldRev: {}, newRev: {} };
+    const diffNavpop = navpop;
 
     void mw.loader.using('mediawiki.api').then(() => {
         const api = getApiFn?.();
@@ -170,35 +153,41 @@ export const loadDiff = (
         switch (diff) {
             case 'cur':
                 if (!oldid || oldid === 'prev') {
-                    params['torelative'] = 'prev';
+                    params.torelative = 'prev';
                 } else {
-                    params['fromrev'] = oldid;
-                    params['torelative'] = 'cur';
+                    params.fromrev = oldid;
+                    params.torelative = 'cur';
                 }
                 break;
             case 'prev':
                 if (oldid && oldid !== 'cur') {
-                    params['fromrev'] = oldid;
+                    params.fromrev = oldid;
                 }
-                params['torelative'] = 'prev';
+                params.torelative = 'prev';
                 break;
             case 'next':
-                params['fromrev'] = oldid || 0;
-                params['torelative'] = 'next';
+                params.fromrev = oldid ?? 0;
+                params.torelative = 'next';
                 break;
             default:
-                params['fromrev'] = oldid || 0;
-                params['torev'] = diff || 0;
+                params.fromrev = oldid ?? 0;
+                params.torev = diff || 0;
                 break;
         }
 
         void api.get(params).then((data: unknown) => {
-            const res = data as { compare?: { fromrevid?: number; torevid?: number } };
-            if (!diffNavpop.diffData || !res.compare) {
+            if (typeof data !== 'object' || data === null || !('compare' in data)) {
                 return;
             }
-            diffNavpop.diffData.oldRev.revid = res.compare.fromrevid;
-            diffNavpop.diffData.newRev.revid = res.compare.torevid;
+            const { compare } = data;
+            if (typeof compare !== 'object' || compare === null || !diffNavpop.diffData) {
+                return;
+            }
+            const fromrevid = Reflect.get(compare, 'fromrevid');
+            const torevid = Reflect.get(compare, 'torevid');
+            diffNavpop.diffData.oldRev.revid =
+                typeof fromrevid === 'number' ? fromrevid : undefined;
+            diffNavpop.diffData.newRev.revid = typeof torevid === 'number' ? torevid : undefined;
 
             const go = (): boolean => {
                 pendingTaskFn?.(navpop);

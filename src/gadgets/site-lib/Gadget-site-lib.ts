@@ -27,16 +27,16 @@ window.wgUXS = <T = string>(
     my?: T,
 ): T => {
     const ret: Record<string, T | undefined> = {
-        zh: zh || hans || hant || cn || tw || hk || sg || mo || my,
-        'zh-hans': hans || cn || sg || my,
-        'zh-hant': hant || tw || hk || mo,
-        'zh-cn': cn || hans || sg || my,
-        'zh-sg': sg || hans || cn || my,
-        'zh-tw': tw || hant || hk || mo,
-        'zh-hk': hk || hant || mo || tw,
-        'zh-mo': mo || hant || hk || tw,
+        zh: zh ?? hans ?? hant ?? cn ?? tw ?? hk ?? sg ?? mo ?? my,
+        'zh-hans': hans ?? cn ?? sg ?? my,
+        'zh-hant': hant ?? tw ?? hk ?? mo,
+        'zh-cn': cn ?? hans ?? sg ?? my,
+        'zh-sg': sg ?? hans ?? cn ?? my,
+        'zh-tw': tw ?? hant ?? hk ?? mo,
+        'zh-hk': hk ?? hant ?? mo ?? tw,
+        'zh-mo': mo ?? hant ?? hk ?? tw,
     };
-    return (ret[wg] || zh || hans || hant || cn || tw || hk || sg || mo || my) as T; // 保證每一語言有值
+    return ret[wg] ?? zh ?? hans ?? hant ?? cn ?? tw ?? hk ?? sg ?? mo ?? my ?? hans; // 保證每一語言有值
 };
 
 window.wgULS = <T = string>(
@@ -96,7 +96,12 @@ mw.log.deprecate(
     window,
     'hasClass',
     (element: JQuery.Selector | HTMLElement | JQuery, className: string) =>
-        $(element as HTMLElement).hasClass(className),
+        (typeof element === 'string'
+            ? $(element)
+            : element instanceof HTMLElement
+              ? $(element)
+              : element
+        ).hasClass(className),
     'Use jQuery#hasClass instead',
 );
 
@@ -127,19 +132,16 @@ window.libPrefixNumber = (num: number | string, length = 2): string =>
 const { wgNamespaceNumber, wgNamespaceIds } = mw.config.get([
     'wgNamespaceNumber',
     'wgNamespaceIds',
-]) as {
-    wgNamespaceNumber: number;
-    wgNamespaceIds: Record<string, number>;
-};
+]);
 
 window.libGetPageNames = (): LibPageNames => {
     const result: LibPageNames = {
         talkPage: false,
         basePageName: false,
     };
-    const ns: Array<string> = [];
+    const ns: string[] = [];
     const talkNamespaceNumber =
-        wgNamespaceNumber < 0 || wgNamespaceNumber % 2 === 1 ? NaN : wgNamespaceNumber + 1;
+        wgNamespaceNumber < 0 || wgNamespaceNumber % 2 === 1 ? Number.NaN : wgNamespaceNumber + 1;
     let talkns = '';
     for (const [k, v] of Object.entries(wgNamespaceIds)) {
         if (v === wgNamespaceNumber) {

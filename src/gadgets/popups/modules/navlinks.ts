@@ -7,12 +7,12 @@ import {
     googleLink,
     magicHistoryLink,
     magicWatchLink,
+    type NavlinkTagData,
     popupMenuLink,
     specialLink,
     titledDiffLink,
     wikiLink,
 } from './links';
-import type { NavlinkTagData } from './links';
 import { getValueOf } from './options';
 import { pg } from './state';
 import { popupString, tprintf } from './strings';
@@ -76,7 +76,7 @@ const expandConditionalNavlinkString = (
                 testResult = !article.talkPage();
                 break;
             case 'admin':
-                testResult = Boolean(getValueOf<boolean>('popupAdminLinks'));
+                testResult = getValueOf<boolean>('popupAdminLinks');
                 break;
             case 'oldid':
                 testResult = Boolean(oldid);
@@ -350,8 +350,9 @@ class NavlinkTag implements NavlinkTagData {
                 }
                 this.printFn = wikiLink;
                 if (typeof this.title === 'undefined' && pg.current.link) {
+                    const origTitle = pg.current.link.originalTitle;
                     this.title = safeDecodeURI(
-                        pg.current.link.originalTitle || this.article.toString(),
+                        origTitle && origTitle.length > 0 ? origTitle : this.article.toString(),
                     );
                     if (this.oldid) {
                         this.title = tprintf('Revision %s of %s', [this.oldid, this.title]);
@@ -442,7 +443,7 @@ class NavlinkTag implements NavlinkTagData {
                 break;
             case 'togglePreviews':
                 this.text = popupString(
-                    pg.option['simplePopups'] ? 'enable previews' : 'disable previews',
+                    pg.option.simplePopups ? 'enable previews' : 'disable previews',
                 );
                 this.printFn = popupMenuLink;
                 break;
@@ -498,14 +499,14 @@ export const navlinkStringToHTML = (
                     tag.text = popupString(seg);
                 }
             }
-            if (params['oldid']) {
-                tag.oldid = params['oldid'];
+            if (params.oldid) {
+                tag.oldid = params.oldid;
             }
-            if (params['rcid']) {
-                tag.rcid = params['rcid'];
+            if (params.rcid) {
+                tag.rcid = params.rcid;
             }
-            if (params['diff']) {
-                tag.diff = params['diff'];
+            if (params.diff) {
+                tag.diff = params.diff;
             }
             if (!tag.text && tag.id !== 'mainlink') {
                 tag.text = popupString(tag.id);

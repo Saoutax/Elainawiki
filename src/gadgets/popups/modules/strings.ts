@@ -214,5 +214,5 @@ export const popupString = (str: string): string => {
     return pg.string[str] ?? str;
 };
 
-export const tprintf = (str: string, subs: string | Array<string>): string =>
+export const tprintf = (str: string, subs: string | string[]): string =>
     simplePrintf(popupString(str), Array.isArray(subs) ? subs : [subs]);

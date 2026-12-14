@@ -1,5 +1,5 @@
-import 'dotenv/config';
 import { consola } from 'consola';
+import { config as loadDotenv } from 'dotenv';
 import { ZodError } from 'zod';
 import { buildAll } from '../bundler';
 import { MEDIAWIKI, PROTECTED_PAGES } from '../config/constants';
@@ -7,6 +7,8 @@ import { DeployEnvSchema, formatZodError } from '../config/schemas';
 import { createWikiClient } from './client';
 import { diffDeploy, hashPages, loadDistArtifacts } from './diff';
 import { createGitSummaryResolver } from './git';
+
+loadDotenv();
 
 export interface DeployOptions {
     dryRun?: boolean | undefined;
@@ -19,7 +21,7 @@ const DEFINITION_PATHSPECS = [
     ':(glob)src/gadgets/*/definition.yaml',
 ];
 
-const inferFallbackPaths = (title: string): Array<string> => {
+const inferFallbackPaths = (title: string): string[] => {
     if (title === MEDIAWIKI.gadgetsDefinition) {
         return DEFINITION_PATHSPECS;
     }
@@ -35,8 +37,8 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
     const currentHashes = hashPages(pages);
 
     const envResult = DeployEnvSchema.safeParse({
-        USERAGENT: process.env['USERAGENT'],
-        PASSWORD: process.env['PASSWORD'],
+        USERAGENT: process.env.USERAGENT,
+        PASSWORD: process.env.PASSWORD,
     });
 
     if (!envResult.success) {
@@ -65,7 +67,7 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
     }
 
     const gitResolver = createGitSummaryResolver();
-    const resolvePaths = (title: string): Array<string> =>
+    const resolvePaths = (title: string): string[] =>
         sourcePathsByTitle[title] ?? inferFallbackPaths(title);
 
     const saveTasks = await Promise.all(

@@ -1,15 +1,17 @@
+const makeGadgetId = (gadgetName: string): string => `Gadget-${gadgetName}`;
+
+const mapValues = (value: string, transformer: (s: string) => string): string =>
+    value.replace(/([^,\s](?:[^,]*[^,\s])*)(?=\s*(?:,|$))/g, transformer);
+
 (() => {
     const { wgPageName, wgFormattedNamespaces } = mw.config.get([
         'wgPageName',
         'wgFormattedNamespaces',
     ]);
 
-    if (
-        !(
-            wgPageName === 'MediaWiki:Gadgets-definition' &&
-            document.querySelector('.mw-parser-output')
-        )
-    ) {
+    if (!(
+        wgPageName === 'MediaWiki:Gadgets-definition' && document.querySelector('.mw-parser-output')
+    )) {
         return;
     }
 
@@ -21,25 +23,20 @@
     };
 
     const makeWikilink = (page: string, text?: string): string =>
-        makeLink(mw.util.getUrl(page), text || page);
+        makeLink(mw.util.getUrl(page), text ?? page);
 
     const linkGadgetSource = (sourcePage: string): string =>
         makeWikilink(`MediaWiki:Gadget-${sourcePage}`, sourcePage);
 
     const gadgetNameRegex = /^(\s*)([\w_-]+)\s*/;
 
-    const makeGadgetId = (gadgetName: string): string => `Gadget-${gadgetName}`;
-
     const linkGadgetAnchor = (gadgetName: string, text?: string): string =>
-        makeLink(`#${makeGadgetId(gadgetName)}`, text || gadgetName);
+        makeLink(`#${makeGadgetId(gadgetName)}`, text ?? gadgetName);
 
     const getGadgetName = (innerHTML: string): string | null => {
         const match = gadgetNameRegex.exec(innerHTML);
         return match ? (match[2] ?? null) : null;
     };
-
-    const mapValues = (value: string, transformer: (s: string) => string): string =>
-        value.replace(/([^,\s](?:[^,]*[^,\s])*)(?=\s*(?:,|$))/g, transformer);
 
     const processOptionValue = (
         _wholeMatch: string,
@@ -48,22 +45,23 @@
         whitespace2: string,
         value: string,
     ): string => {
+        let formattedKey = key;
         let formattedValue = value;
         switch (key) {
             case 'dependencies':
                 formattedValue = mapValues(value, (dependency: string): string => {
                     const gadgetName = /^ext\.gadget\.(.+)$/.exec(dependency);
-                    if (gadgetName && gadgetName[1]) {
+                    if (gadgetName?.[1]) {
                         return linkGadgetAnchor(gadgetName[1], dependency);
                     }
                     return makeWikilink(`mw:ResourceLoader/Core modules#${dependency}`, dependency);
                 });
                 break;
             case 'rights':
-                key = makeWikilink('mw:Manual:User_rights#List_of_permissions', key);
+                formattedKey = makeWikilink('mw:Manual:User_rights#List_of_permissions', key);
                 break;
             case 'skins': {
-                key = makeWikilink('mw:Manual:Skins', 'skins');
+                formattedKey = makeWikilink('mw:Manual:Skins', 'skins');
                 formattedValue = mapValues(value, (skin: string): string =>
                     makeWikilink(`mw:Skin:${skin}`, skin),
                 );
@@ -74,8 +72,8 @@
                 break;
             case 'namespaces': {
                 formattedValue = mapValues(value, (namespaceId: string): string => {
-                    const namespaceNumber = parseInt(namespaceId);
-                    if (!isNaN(namespaceNumber)) {
+                    const namespaceNumber = Number.parseInt(namespaceId);
+                    if (!Number.isNaN(namespaceNumber)) {
                         const namespaceName = wgFormattedNamespaces[namespaceNumber];
                         if (namespaceName !== undefined) {
                             const abbr = document.createElement('abbr');
@@ -94,7 +92,7 @@
                 );
                 break;
         }
-        return `${key}${whitespace1}=${whitespace2}${formattedValue.replace(/\s*,\s*/g, ', ')}`;
+        return `${formattedKey}${whitespace1}=${whitespace2}${formattedValue.replace(/\s*,\s*/g, ', ')}`;
     };
 
     const processGadgetDefinition = (innerHTML: string): string =>

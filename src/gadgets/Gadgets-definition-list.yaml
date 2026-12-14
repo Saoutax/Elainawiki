@@ -1,32 +1,32 @@
 - section: User
   gadgets:
-      - popups
-      - MarkRights
-      - colorLinks
-      - prettyDefinition
-      - HeimuToggle
-      - HeimuToggleDefaultOn
+    - popups
+    - MarkRights
+    - colorLinks
+    - prettyDefinition
+    - HeimuToggle
+    - HeimuToggleDefaultOn
 
 - section: Edit
   gadgets:
-      - Wikiplus
-      - Wikiplus-highlight
-      - CtrlS
+    - Wikiplus
+    - Wikiplus-highlight
+    - CtrlS
 
 - section: Admin
   gadgets:
-      - rollback-summary
-      - QuickUndo
-      - CleanDeleteReasons
-      - interfaceVariantConverter
+    - rollback-summary
+    - QuickUndo
+    - CleanDeleteReasons
+    - interfaceVariantConverter
 
 - section: Site
   gadgets:
-      - SiteScripts
-      - SiteStyles
-      - SiteTemplate
-      - LocalObjectStorage
-      - site-lib
-      - libCachedCode
-      - libOOUIDialog
-      - libBottomRightCorner
+    - SiteScripts
+    - SiteStyles
+    - SiteTemplate
+    - LocalObjectStorage
+    - site-lib
+    - libCachedCode
+    - libOOUIDialog
+    - libBottomRightCorner

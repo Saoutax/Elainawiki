@@ -2,7 +2,7 @@ import { rolldown } from 'rolldown';
 
 export interface ScriptBundleOutput {
     code: string;
-    moduleIds: Array<string>;
+    moduleIds: string[];
 }
 
 /**

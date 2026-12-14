@@ -50,12 +50,12 @@ export const pg: PopupGlobals = {
 let popupsLoaded = false;
 
 export const shouldBailDuplicateLoad = (): boolean => {
-    if (popupsLoaded || document.documentElement?.dataset['popupsLoaded']) {
+    if (popupsLoaded || document.documentElement?.dataset.popupsLoaded) {
         return true;
     }
     popupsLoaded = true;
     if (document.documentElement) {
-        document.documentElement.dataset['popupsLoaded'] = '1';
+        document.documentElement.dataset.popupsLoaded = '1';
     }
     return false;
 };

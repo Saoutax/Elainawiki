@@ -14,7 +14,7 @@ export const setNamespaces = (): void => {
 export const setRedirs = (): void => {
     const r = 'redirect';
     const R = 'REDIRECT';
-    const redirLists: Record<string, Array<string>> = {
+    const redirLists: Record<string, string[]> = {
         en: [r, R],
         zh: [R, '重定向'],
     };
@@ -31,8 +31,8 @@ export const setInterwiki = (): void => {
 };
 
 export const nsRe = (namespaceId: number): string => {
-    const variants: Array<string> = [];
-    const nsIds = mw.config.get('wgNamespaceIds') as Record<string, number>;
+    const variants: string[] = [];
+    const nsIds = mw.config.get('wgNamespaceIds');
     for (const [localizedLc, nsId] of Object.entries(nsIds)) {
         if (nsId !== namespaceId) {
             continue;

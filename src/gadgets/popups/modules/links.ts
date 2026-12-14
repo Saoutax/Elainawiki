@@ -110,7 +110,7 @@ export const titledWikiLink = (l: {
 
     const base = `${pg.wiki.titlebase ?? ''}${l.article.urlString()}`;
     let url = base;
-    const actionName = l.actionName || 'action';
+    const actionName = l.actionName ?? 'action';
 
     if (l.action !== 'view') {
         url = `${base}&${actionName}=${l.action}`;
@@ -187,8 +187,8 @@ export const wikiLink = (l: Partial<NavlinkTagData>): string | null => {
             break;
         case 'revert': {
             const p = pg.current.link ? parseParams(pg.current.link.href) : {};
-            action = `edit&autoclick=wpSave&autoimpl=popups&autosummary=${revertSummary(oldid, p['diff'])}`;
-            if (p['diff'] === 'prev') {
+            action = `edit&autoclick=wpSave&autoimpl=popups&autosummary=${revertSummary(oldid, p.diff)}`;
+            if (p.diff === 'prev') {
                 action += '&direction=prev';
                 revisionString = tprintf('the revision prior to revision %s of %s', oldidData);
             }
@@ -236,7 +236,7 @@ export const specialLink = (l: NavlinkTagData): string | null => {
     if (!l.specialpage) {
         return null;
     }
-    const formattedNs = mw.config.get('wgFormattedNamespaces') as Record<number, string>;
+    const formattedNs = mw.config.get('wgFormattedNamespaces');
     const base = `${pg.wiki.titlebase ?? ''}${formattedNs[pg.nsSpecialId] ?? 'Special'}:${l.specialpage}`;
     const sep = l.sep ?? '&target=';
     let article = l.article.urlString({ keepSpaces: l.specialpage === 'Search' });
@@ -293,16 +293,13 @@ interface HistoryEditEntry {
 }
 
 interface HistoryInfo {
-    edits: Array<HistoryEditEntry>;
+    edits: HistoryEditEntry[];
     userName: string | null;
     myLastEdit?: { index: number; oldid: number; previd: number | null };
     firstNewEditor?: { index: number; oldid: number; previd: number | null };
 }
 
-const finishProcessHistory = (
-    edits: Array<HistoryEditEntry>,
-    userName: string | null,
-): HistoryInfo => {
+const finishProcessHistory = (edits: HistoryEditEntry[], userName: string | null): HistoryInfo => {
     const histInfo: HistoryInfo = { edits, userName };
     for (let i = 0; i < edits.length; ++i) {
         const edit = edits[i]!;
@@ -423,7 +420,7 @@ const disablePopups = (): void => {
 
 const togglePreviews = (): void => {
     processAllPopups(true, true);
-    pg.option['simplePopups'] = !pg.option['simplePopups'];
+    pg.option.simplePopups = !pg.option.simplePopups;
     abortAllDownloads();
 };
 
@@ -432,14 +429,14 @@ const modifyWatchlist = (title: string, action: string): void => {
     if (!api) {
         return;
     }
-    const reqData: Record<string, unknown> = {
+    const reqData: Record<string, string | number | boolean> = {
         action: 'watch',
         formatversion: 2,
         titles: title,
         uselang: mw.config.get('wgUserLanguage'),
     };
     if (action === 'unwatch') {
-        reqData['unwatch'] = true;
+        reqData.unwatch = true;
     }
     const mwTitle = mw.Title.newFromText(title);
     const isTalk = Boolean(
@@ -453,31 +450,27 @@ const modifyWatchlist = (title: string, action: string): void => {
           ? 'addedwatchtext'
           : 'removedwatchtext';
 
-    $.when(
-        api.postWithToken('watch', reqData as Record<string, string>),
-        api.loadMessagesIfMissing([messageName]),
-    ).done(() => {
-        mw.notify(mw.message(messageName, title).parseDom());
-    });
+    $.when(api.postWithToken('watch', reqData), api.loadMessagesIfMissing([messageName])).done(
+        () => {
+            mw.notify(mw.message(messageName, title).parseDom());
+        },
+    );
 };
 
 export const dispatchPopupAction = (el: HTMLElement): boolean => {
-    const action = el.dataset['popupAction'];
+    const action = el.dataset.popupAction;
     if (!action) {
         return false;
     }
     switch (action) {
         case 'modifyWatchlist':
-            modifyWatchlist(el.dataset['popupTitle'] ?? '', el.dataset['popupMode'] ?? '');
+            modifyWatchlist(el.dataset.popupTitle ?? '', el.dataset.popupMode ?? '');
             return true;
         case 'getLastContrib':
-            getLastContrib(el.dataset['popupTitle'] ?? '', el.dataset['popupNewwin'] === 'true');
+            getLastContrib(el.dataset.popupTitle ?? '', el.dataset.popupNewwin === 'true');
             return true;
         case 'getDiffSinceMyEdit':
-            getDiffSinceMyEdit(
-                el.dataset['popupTitle'] ?? '',
-                el.dataset['popupNewwin'] === 'true',
-            );
+            getDiffSinceMyEdit(el.dataset.popupTitle ?? '', el.dataset.popupNewwin === 'true');
             return true;
         case 'purgePopups':
             purgePopups();

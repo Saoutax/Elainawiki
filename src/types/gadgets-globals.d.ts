@@ -4,7 +4,7 @@ interface LocalObjectStorageOptions {
 
 declare class LocalObjectStorage {
     constructor(prefix?: string, options?: LocalObjectStorageOptions);
-    getItem<T = unknown>(key: string): T | null;
+    getItem(key: string): unknown;
     setItem(key: string, value: unknown): void;
     removeItem(key: string): void;
 }
@@ -13,7 +13,7 @@ interface LibCachedCode {
     getCachedCode: (url: string) => Promise<string>;
     getCachedCodeUrl: (url: string) => Promise<string>;
     injectCachedCode: (url: string, type: string) => Promise<void>;
-    batchInjectCachedCode: (urls: Array<string>, type: string) => Promise<Array<void>>;
+    batchInjectCachedCode: (urls: string[], type: string) => Promise<void[]>;
 }
 
 declare const libCachedCode: LibCachedCode;

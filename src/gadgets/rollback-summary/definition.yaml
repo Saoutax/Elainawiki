@@ -21,16 +21,16 @@ type: general
 package: false
 
 rights:
-    - rollback
+  - rollback
 
 peers: []
 
 dependencies:
-    - mediawiki.api
-    - ext.gadget.site-lib
-    - ext.gadget.libOOUIDialog
+  - mediawiki.api
+  - ext.gadget.site-lib
+  - ext.gadget.libOOUIDialog
 
 enable: true
 
 files:
-    - Gadget-rollback-summary.js
+  - Gadget-rollback-summary.js

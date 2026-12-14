@@ -25,9 +25,9 @@ rights: []
 peers: []
 
 dependencies:
-    - ext.gadget.LocalObjectStorage
+  - ext.gadget.LocalObjectStorage
 
 enable: true
 
 files:
-    - Gadget-libCachedCode.js
+  - Gadget-libCachedCode.js

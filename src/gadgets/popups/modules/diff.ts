@@ -5,26 +5,26 @@ type DiffToken = string | { text: string; row: number; paired: true };
 const isPaired = (
     token: DiffToken | undefined,
 ): token is { text: string; row: number; paired: true } =>
-    typeof token === 'object' && token !== null && token.paired;
+    typeof token === 'object' && token.paired;
 
-const delFmt = (items: Array<DiffToken>): string => {
+const delFmt = (items: DiffToken[]): string => {
     if (!items.length) {
         return '';
     }
     return `<del class='popupDiff'>${items.map(t => (typeof t === 'string' ? t : t.text)).join('')}</del>`;
 };
 
-const insFmt = (items: Array<DiffToken>): string => {
+const insFmt = (items: DiffToken[]): string => {
     if (!items.length) {
         return '';
     }
     return `<ins class='popupDiff'>${items.map(t => (typeof t === 'string' ? t : t.text)).join('')}</ins>`;
 };
 
-export const shortenDiffString = (str: string, context: number): Array<string> => {
+export const shortenDiffString = (str: string, context: number): string[] => {
     const re = /(<del[\s\S]*?<\/del>|<ins[\s\S]*?<\/ins>)/;
     const splitted = parenSplit(str, re);
-    let ret: Array<string> = [''];
+    let ret: string[] = [''];
 
     for (let i = 0; i < splitted.length; i += 2) {
         const chunk = splitted[i] ?? '';
@@ -35,10 +35,10 @@ export const shortenDiffString = (str: string, context: number): Array<string> =
             continue;
         }
         if (i > 0) {
-            ret[ret.length - 1] = `${ret[ret.length - 1] ?? ''}${chunk.substring(0, context)}`;
+            ret[ret.length - 1] = `${ret[ret.length - 1] ?? ''}${chunk.slice(0, context)}`;
         }
         if (i + 1 < splitted.length) {
-            ret.push(`${chunk.substring(chunk.length - context)}${nextDiff}`);
+            ret.push(`${chunk.slice(chunk.length - context)}${nextDiff}`);
         }
     }
 
@@ -48,8 +48,8 @@ export const shortenDiffString = (str: string, context: number): Array<string> =
     return ret;
 };
 
-const makeDiffHashtable = (src: Array<DiffToken>): Map<string, Array<number>> => {
-    const map: Map<string, Array<number>> = new Map();
+const makeDiffHashtable = (src: DiffToken[]): Map<string, number[]> => {
+    const map: Map<string, number[]> = new Map();
     for (let i = 0; i < src.length; i++) {
         const key = String(src[i]);
         const list = map.get(key);
@@ -62,16 +62,13 @@ const makeDiffHashtable = (src: Array<DiffToken>): Map<string, Array<number>> =>
     return map;
 };
 
-const diffArrays = (
-    o: Array<DiffToken>,
-    n: Array<DiffToken>,
-): { o: Array<DiffToken>; n: Array<DiffToken> } => {
+const diffArrays = (o: DiffToken[], n: DiffToken[]): { o: DiffToken[]; n: DiffToken[] } => {
     const ns = makeDiffHashtable(n);
     const os = makeDiffHashtable(o);
 
     for (const [key, nIndices] of ns.entries()) {
         const oIndices = os.get(key);
-        if (nIndices.length === 1 && oIndices && oIndices.length === 1) {
+        if (nIndices.length === 1 && oIndices?.length === 1) {
             const ni = nIndices[0]!;
             const oi = oIndices[0]!;
             const nVal = n[ni];
@@ -112,16 +109,16 @@ const diffArrays = (
 
 export const diffString = (o: string, n: string, simpleSplit = false): string => {
     const splitRe = /([[]{2}|[\]]{2}|[{]{2,3}|[}]{2,3}|[|]|=|<|>|[*:]+|\s|\b)/;
-    const oSplitted: Array<DiffToken> = (simpleSplit ? o.split(/\b/) : parenSplit(o, splitRe)).map(
+    const oSplitted: DiffToken[] = (simpleSplit ? o.split(/\b/) : parenSplit(o, splitRe)).map(
         entify,
     );
-    const nSplitted: Array<DiffToken> = (simpleSplit ? n.split(/\b/) : parenSplit(n, splitRe)).map(
+    const nSplitted: DiffToken[] = (simpleSplit ? n.split(/\b/) : parenSplit(n, splitRe)).map(
         entify,
     );
 
     const out = diffArrays(oSplitted, nSplitted);
     let str = '';
-    let acc: Array<DiffToken> = [];
+    let acc: DiffToken[] = [];
 
     let maxOutputPair = 0;
     for (let i = 0; i < out.n.length; ++i) {

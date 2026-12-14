@@ -1,50 +1,47 @@
 {
-    "name": "elainawiki",
-    "version": "1.0.0",
-    "description": "",
-    "keywords": [
-        "MediaWiki",
-        "MediaWiki Gadgets"
-    ],
-    "license": "MIT",
-    "author": "Saoutax",
-    "type": "module",
-    "scripts": {
-        "build": "tsx scripts/cli.ts build",
-        "deploy": "tsx scripts/cli.ts deploy",
-        "fmt": "oxfmt",
-        "lint:dev": "eslint scripts tests",
-        "test": "vitest run",
-        "typecheck": "tsc --noEmit",
-        "validate": "tsx scripts/cli.ts validate"
-    },
-    "dependencies": {
-        "citty": "^0.2.2",
-        "consola": "^3.4.2",
-        "dotenv": "^17.3.1",
-        "js-yaml": "^4.1.1",
-        "lightningcss": "^1.32.0",
-        "mwn": "^3.0.1",
-        "rolldown": "^1.5.0",
-        "simple-git": "^4.3.0",
-        "tsx": "^4.21.0",
-        "typescript": "^5.9.3",
-        "zod": "^4.6.7"
-    },
-    "devDependencies": {
-        "@eslint/js": "^10.0.1",
-        "@types/jquery": "^4.0.0",
-        "@types/js-yaml": "^4.0.9",
-        "@types/node": "^25.5.0",
-        "@types/oojs-ui": "^0.50.0",
-        "@typescript-eslint/eslint-plugin": "^8.57.1",
-        "eslint": "^10.0.3",
-        "eslint-config-prettier": "^10.1.8",
-        "globals": "^17.4.0",
-        "oxfmt": "^0.46.0",
-        "types-mediawiki": "^2.0.0",
-        "typescript-eslint": "^8.57.1",
-        "vitest": "^5.1.2"
-    },
-    "packageManager": "pnpm@10.33.0"
+  "name": "elainawiki",
+  "version": "1.0.0",
+  "description": "",
+  "keywords": [
+    "MediaWiki",
+    "MediaWiki Gadgets"
+  ],
+  "license": "MIT",
+  "author": "Saoutax",
+  "type": "module",
+  "scripts": {
+    "build": "tsx scripts/cli.ts build",
+    "deploy": "tsx scripts/cli.ts deploy",
+    "fmt": "oxfmt",
+    "lint": "oxlint",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "validate": "tsx scripts/cli.ts validate"
+  },
+  "dependencies": {
+    "citty": "^0.2.2",
+    "consola": "^3.4.2",
+    "dotenv": "^17.3.1",
+    "js-yaml": "^4.1.1",
+    "lightningcss": "^1.32.0",
+    "mwn": "^3.0.1",
+    "rolldown": "^1.5.0",
+    "simple-git": "^4.3.0",
+    "tsx": "^4.21.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@saoutax/config": "^0.1.0",
+    "@types/jquery": "^4.0.0",
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^25.5.0",
+    "@types/oojs-ui": "^0.50.0",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "types-mediawiki": "^2.0.0",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  },
+  "packageManager": "pnpm@10.33.0"
 }

@@ -1,4 +1,51 @@
 // <pre>
+const noop = (): undefined => undefined;
+
+const loop = (_: unknown, ele: HTMLElement): void => {
+    const self = $(ele);
+    if (self.data('href')) {
+        return;
+    }
+    self.data('href', self.attr('href') ?? '')
+        .removeAttr('href') // 取消拖动链接回退
+        .attr('title', `${ele.title}（启用自定义摘要）`)
+        .css('cursor', 'pointer')
+        .append('<sup>+</sup>')
+        .find('sup')
+        .on('click', (e: JQuery.ClickEvent) => e.stopPropagation());
+    if ($('.ns-special')[0] && self.text().includes('10')) {
+        self.parent()
+            .text(wgULS('[超过10次的编辑]', '[超過10次的編輯]'))
+            .attr('title', '超过10次的编辑请使用撤销功能，以便检查差异（自定义摘要小工具）');
+    }
+    // oxlint-disable-next-line unicorn/prefer-add-event-listener
+    ele.onmouseover = noop;
+    // oxlint-disable-next-line unicorn/prefer-add-event-listener
+    ele.onmouseout = noop;
+    // oxlint-disable-next-line unicorn/prefer-add-event-listener
+    ele.onmousedown = noop;
+};
+
+const exit = (): void => {
+    const rbcount = $('#rbcount');
+    let count = 3;
+    setInterval(() => {
+        if (--count === 0) {
+            window.location.reload();
+        }
+        rbcount.text(count > 0 ? count : '0');
+    }, 1000);
+};
+
+const getPageTitle = (u: URL): string | null => {
+    const titleParam = u.searchParams.get('title');
+    if (titleParam) {
+        return titleParam;
+    }
+    const match = decodeURIComponent(u.pathname).match(/^\/wiki\/(.+)$/);
+    return match?.[1] ?? null;
+};
+
 $(() => {
     const wgUserGroups = mw.config.get('wgUserGroups') ?? [];
     if (!wgUserGroups.includes('sysop')) {
@@ -21,37 +68,6 @@ $(() => {
         notitle: wgULS('参数"title"必须被设置', '參數"title"必須被設置'),
         notoken: wgULS('参数"token"必须被设置', '參數"token"必須被設置'),
         nouser: wgULS('参数"user"必须被设置', '參數"user"必須被設置'),
-    };
-    const loop = (_: unknown, ele: HTMLElement): void => {
-        const self = $(ele);
-        if (self.data('href')) {
-            return;
-        }
-        self.data('href', self.attr('href') ?? '')
-            .removeAttr('href') // 取消拖动链接回退
-            .attr('title', `${ele.title}（启用自定义摘要）`)
-            .css('cursor', 'pointer')
-            .append('<sup>+</sup>')
-            .find('sup')
-            .on('click', (e: JQuery.ClickEvent) => e.stopPropagation());
-        if ($('.ns-special')[0] && self.text().includes('10')) {
-            self.parent()
-                .text(wgULS('[超过10次的编辑]', '[超過10次的編輯]'))
-                .attr('title', '超过10次的编辑请使用撤销功能，以便检查差异（自定义摘要小工具）');
-        }
-        ele.onmouseover = $.noop;
-        ele.onmouseout = $.noop;
-        ele.onmousedown = $.noop;
-    };
-    const exit = (): void => {
-        const rbcount = $('#rbcount');
-        let count = 3;
-        setInterval(() => {
-            if (--count === 0) {
-                window.location.reload();
-            }
-            rbcount.text(count > 0 ? count : '0');
-        }, 1000);
     };
     $('.mw-rollback-link a').each(loop);
     const api = new mw.Api();
@@ -100,14 +116,6 @@ $(() => {
             mw.config.set('wgRollbacking', true);
             const summary = rollbackSummary ? `${rollbackSummary} // Rollback` : '// Rollback';
             if (url.searchParams.has('from')) {
-                const getPageTitle = (u: URL): string | null => {
-                    const titleParam = u.searchParams.get('title');
-                    if (titleParam) {
-                        return titleParam;
-                    }
-                    const match = decodeURIComponent(u.pathname).match(/^\/wiki\/(.+)$/);
-                    return match?.[1] ?? null;
-                };
                 try {
                     await api.post({
                         action: 'rollback',
@@ -123,17 +131,17 @@ $(() => {
                         .html(
                             `成功！${wgULS('将在', '將在')}<span id="rbcount">3</span>秒${wgULS('内刷新', '內重新整理')}`,
                         );
-                } catch (e) {
+                } catch (error) {
                     let errorText: string;
-                    if (e instanceof Error) {
-                        const stackLine = e.stack?.split('\n')[1]?.trim() ?? '';
-                        errorText = `${e} ${stackLine}`.trim();
-                    } else if ($.isPlainObject(e)) {
-                        errorText = JSON.stringify(e);
-                    } else if (typeof e === 'string' && Reflect.has(possibleError, e)) {
-                        errorText = possibleError[e] ?? e;
+                    if (error instanceof Error) {
+                        const stackLine = error.stack?.split('\n')[1]?.trim() ?? '';
+                        errorText = `${error} ${stackLine}`.trim();
+                    } else if ($.isPlainObject(error)) {
+                        errorText = JSON.stringify(error);
+                    } else if (typeof error === 'string' && Reflect.has(possibleError, error)) {
+                        errorText = possibleError[error] ?? error;
                     } else {
-                        errorText = `${e}`;
+                        errorText = String(error);
                     }
                     rbing
                         .css('color', 'red')

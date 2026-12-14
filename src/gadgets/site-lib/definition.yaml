@@ -25,10 +25,10 @@ rights: []
 peers: []
 
 dependencies:
-    - mediawiki.util
-    - ext.gadget.libCachedCode
+  - mediawiki.util
+  - ext.gadget.libCachedCode
 
 enable: true
 
 files:
-    - Gadget-site-lib.js
+  - Gadget-site-lib.js

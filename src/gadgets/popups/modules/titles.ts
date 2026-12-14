@@ -10,7 +10,7 @@ export interface UrlStringOptions {
 export const myDecodeURI = (str: string): string => {
     let ret: string;
     try {
-        ret = decodeURI(str.toString());
+        ret = decodeURI(str);
     } catch {
         return str;
     }
@@ -91,7 +91,7 @@ export class Title {
         splitted[0] = (splitted[0] ?? '').split('&').join('%26');
         const normalized = splitted.join('?');
 
-        const formattedNs = mw.config.get('wgFormattedNamespaces') as Record<number, string>;
+        const formattedNs = mw.config.get('wgFormattedNamespaces');
 
         const contribs = pg.re.contribs?.exec(normalized);
         if (contribs) {
@@ -189,7 +189,7 @@ export class Title {
             this.value = null;
             return;
         }
-        const formattedNs = mw.config.get('wgFormattedNamespaces') as Record<number, string>;
+        const formattedNs = mw.config.get('wgFormattedNamespaces');
         const prefix = withNs ? `${formattedNs[pg.nsUserId] ?? 'User'}:` : '';
         this.value = `${prefix}${this.stripNamespace().split('/')[0] ?? ''}`;
     }
@@ -206,7 +206,7 @@ export class Title {
         }
         const namespaceId = this.namespaceId();
         if (namespaceId >= 0 && namespaceId % 2 === 0) {
-            const formattedNs = mw.config.get('wgFormattedNamespaces') as Record<number, string>;
+            const formattedNs = mw.config.get('wgFormattedNamespaces');
             const localized = formattedNs[namespaceId + 1];
             if (typeof localized !== 'undefined') {
                 this.value =
@@ -221,7 +221,7 @@ export class Title {
     }
 
     namespace(): string {
-        const formattedNs = mw.config.get('wgFormattedNamespaces') as Record<number, string>;
+        const formattedNs = mw.config.get('wgFormattedNamespaces');
         return formattedNs[this.namespaceId()] ?? '';
     }
 
@@ -231,8 +231,8 @@ export class Title {
         if (n < 0) {
             return 0;
         }
-        const nsIds = mw.config.get('wgNamespaceIds') as Record<string, number>;
-        const namespaceId = nsIds[val.substring(0, n).split(' ').join('_').toLowerCase()];
+        const nsIds = mw.config.get('wgNamespaceIds');
+        const namespaceId = nsIds[val.slice(0, n).split(' ').join('_').toLowerCase()];
         return typeof namespaceId === 'undefined' ? 0 : namespaceId;
     }
 
@@ -252,7 +252,7 @@ export class Title {
         }
         const namespaceId = this.namespaceId();
         if (namespaceId >= 0 && namespaceId % 2 === 1) {
-            const formattedNs = mw.config.get('wgFormattedNamespaces') as Record<number, string>;
+            const formattedNs = mw.config.get('wgFormattedNamespaces');
             const localized = formattedNs[namespaceId - 1];
             if (typeof localized !== 'undefined') {
                 this.value =
@@ -291,7 +291,7 @@ export class Title {
         if (this.namespaceId() === pg.nsMainspaceId) {
             return val;
         }
-        return val.substring(n + 1);
+        return val.slice(n + 1);
     }
 
     setUtf(value: string): void {
@@ -306,8 +306,8 @@ export class Title {
             this.anchor = '';
             return;
         }
-        this.value = value.substring(0, anch).split('_').join(' ');
-        this.anchor = value.substring(anch + 1);
+        this.value = value.slice(0, anch).split('_').join(' ');
+        this.anchor = value.slice(anch + 1);
     }
 
     append(x: string): void {
@@ -361,16 +361,13 @@ export const parseParams = (url: string): Record<string, string | null> => {
         ret[k] = v ?? null;
     }
 
-    if (ret['diff'] && typeof ret['oldid'] === 'undefined') {
-        ret['oldid'] = 'prev';
+    if (ret.diff && typeof ret.oldid === 'undefined') {
+        ret.oldid = 'prev';
     }
-    if (
-        ret['oldid'] &&
-        (ret['oldid'] === 'prev' || ret['oldid'] === 'next' || ret['oldid'] === 'cur')
-    ) {
-        const helper = ret['diff'] ?? null;
-        ret['diff'] = ret['oldid'];
-        ret['oldid'] = helper;
+    if (ret.oldid && (ret.oldid === 'prev' || ret.oldid === 'next' || ret.oldid === 'cur')) {
+        const helper = ret.diff ?? null;
+        ret.diff = ret.oldid;
+        ret.oldid = helper;
     }
     return ret;
 };
@@ -451,11 +448,10 @@ export const isPopupLink = (a: HTMLAnchorElement): boolean => {
         return true;
     }
     return (
-        Boolean(
-            pg.re.email?.test(h) ||
-            pg.re.contribs?.test(h) ||
-            pg.re.backlinks?.test(h) ||
-            pg.re.specialdiff?.test(h),
-        ) && !h.includes('&limit=')
+        ((pg.re.email?.test(h) ?? false) ||
+            (pg.re.contribs?.test(h) ?? false) ||
+            (pg.re.backlinks?.test(h) ?? false) ||
+            (pg.re.specialdiff?.test(h) ?? false)) &&
+        !h.includes('&limit=')
     );
 };

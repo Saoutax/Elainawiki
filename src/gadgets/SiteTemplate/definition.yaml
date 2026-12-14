@@ -29,4 +29,4 @@ dependencies: []
 enable: true
 
 files:
-    - Gadget-SiteTemplate.css
+  - Gadget-SiteTemplate.css

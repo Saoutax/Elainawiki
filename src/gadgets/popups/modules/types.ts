@@ -1,8 +1,43 @@
+import type { Navpopup } from './navpopup';
 import type { Title } from './titles';
+
+export interface DiffRevision {
+    revid: number;
+    timestamp: string;
+    slots?: {
+        main?: {
+            content?: string;
+        };
+    };
+}
+
+export interface DiffData {
+    oldRev: { revid?: number | undefined; revision?: DiffRevision | undefined };
+    newRev: { revid?: number | undefined; revision?: DiffRevision | undefined };
+}
+
+export interface StructureContext {
+    article: Title;
+    hint: string | null;
+    oldid: string | null;
+    rcid: string | null;
+    navpop: Navpopup;
+    params: Record<string, string | null>;
+}
+
+export type StructureEntryFn = (ctx: StructureContext) => string;
+
+export type StructureEntry = StructureEntryFn | string;
+
+export interface PopupStructure {
+    popupLayout: () => unknown[];
+    popupRedirSpans?: () => string[];
+    [key: string]: StructureEntry | (() => unknown[]) | undefined;
+}
 
 export interface SpecialPageAlias {
     realname: string;
-    aliases: Array<string>;
+    aliases: string[];
 }
 
 export type PopupTitle = Title;
@@ -14,10 +49,7 @@ export interface PopupDownload {
     data: string;
     lastModified: Date | null;
     status: number;
-    owner?: {
-        article?: PopupTitle;
-        navpopup?: NavpopupLike;
-    };
+    owner?: Navpopup;
     aborted?: boolean;
     wikibaseItem?: string;
     wikibaseRepo?: string;
@@ -48,9 +80,13 @@ export interface NavpopupLike {
 }
 
 export interface PopupAnchorElement extends HTMLAnchorElement {
-    navpopup?: NavpopupLike;
+    navpopup?: Navpopup;
     originalTitle?: string;
     ranSetupTooltipsAlready?: boolean;
+    hasPopup?: boolean;
+    popData?: { owner?: Navpopup };
+    simpleNoMore?: boolean;
+    modifierKeyHandler?: (evt: KeyboardEvent) => void;
     oldOnmousedown?: ((this: GlobalEventHandlers, ev: MouseEvent) => unknown) | null;
     oldOnmouseup?: ((this: GlobalEventHandlers, ev: MouseEvent) => unknown) | null;
     oldOnmouseout?: ((this: GlobalEventHandlers, ev: MouseEvent) => unknown) | null;
@@ -120,7 +156,7 @@ export interface PopupGlobals {
         commonsbase?: string;
         apicommonsbase?: string;
         interwiki?: string | null;
-        specialpagealiases?: Array<SpecialPageAlias>;
+        specialpagealiases?: SpecialPageAlias[];
     };
     user: {
         canReview?: boolean;
@@ -135,18 +171,19 @@ export interface PopupGlobals {
     cache: {
         pages: Array<{ url: string; data: string; lastModified: Date | null }>;
     };
-    structures: Record<string, unknown>;
+    structures: Record<string, PopupStructure>;
     timer: {
-        checkPopupPosition: number | null;
+        checkPopupPosition: ReturnType<typeof setInterval> | null;
     };
     counter: {
         loop: number;
     };
     current: {
         link: PopupAnchorElement | null;
-        links: Array<PopupAnchorElement>;
+        links: PopupAnchorElement[];
         linksHash: Record<string, PopupAnchorElement>;
-        previews?: Array<unknown>;
+        article?: PopupTitle;
+        previews?: unknown[];
     };
     idNumber: number;
     escapeQuotesHTML: (text: string) => string;

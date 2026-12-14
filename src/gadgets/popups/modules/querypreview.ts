@@ -35,10 +35,15 @@ export const registerQueryPreviewDeps = (deps: {
     getPageInfoFn = deps.getPageInfo;
 };
 
+const getTimeCorrection = (): string | null => {
+    const raw: unknown = mw.user.options.get('timecorrection');
+    return typeof raw === 'string' ? raw : null;
+};
+
 const getTimeOffset = (): number => {
-    const tz = mw.user.options.get('timecorrection') as string | null;
-    if (tz && tz.includes('|')) {
-        return parseInt(tz.split('|')[1] ?? '0', 10) || 0;
+    const tz = getTimeCorrection();
+    if (tz?.includes('|')) {
+        return Number.parseInt(tz.split('|')[1] ?? '0', 10) || 0;
     }
     return 0;
 };
@@ -46,7 +51,7 @@ const getTimeOffset = (): number => {
 let cachedTimeZone: string | undefined;
 const getTimeZone = (): string => {
     if (!cachedTimeZone) {
-        const tz = mw.user.options.get('timecorrection') as string | null;
+        const tz = getTimeCorrection();
         cachedTimeZone = 'UTC';
         if (tz) {
             const parts = tz.split('|');
@@ -61,12 +66,12 @@ const getTimeZone = (): string => {
 };
 
 const useTimeOffset = (): boolean => {
-    const tz = mw.user.options.get('timecorrection') as string | null;
+    const tz = getTimeCorrection();
     return Boolean(tz && !tz.includes('ZoneInfo|'));
 };
 
-let cachedLocales: Array<string> | undefined;
-const getLocales = (): Array<string> => {
+let cachedLocales: string[] | undefined;
+const getLocales = (): string[] => {
     if (!cachedLocales) {
         let userLang = document.querySelector('html')?.getAttribute('lang') ?? '';
         const customLocale = getValueOf<string | false>('popupLocale');
@@ -139,7 +144,7 @@ export const formattedDateTime = (date: Date): string => {
     return date.toLocaleString(getLocales(), options);
 };
 
-const linkList = (list: Array<string>): string => {
+const linkList = (list: string[]): string => {
     const sorted = [...list].sort((x, y) => (x === y ? 0 : x < y ? -1 : 1));
     return sorted
         .map(
@@ -172,10 +177,10 @@ interface ApiRevisionEntry {
 
 const editPreviewTable = (
     article: Title,
-    h: Array<ApiRevisionEntry>,
+    h: ApiRevisionEntry[],
     reallyContribs = false,
 ): string => {
-    const html: Array<string> = ['<table>'];
+    const html: string[] = ['<table>'];
     let day: string | null = null;
     let curart = article;
     const firstRevid = h[0]?.revid ?? 0;
@@ -225,7 +230,7 @@ const editPreviewTable = (
 
         let col3url = '';
         let col3txt = '';
-        const formattedNs = mw.config.get('wgFormattedNamespaces') as Record<number, string>;
+        const formattedNs = mw.config.get('wgFormattedNamespaces');
         if (!reallyContribs) {
             const user = rev.user ?? '';
             if (!rev.userhidden) {
@@ -247,7 +252,10 @@ const editPreviewTable = (
         html.push(`<td>${reallyContribs ? minor : ''}<a href="${col3url}">${col3txt}</a></td>`);
 
         let comment = '';
-        const c = rev.comment || rev.slots?.main?.content || null;
+        const c =
+            rev.comment && rev.comment.length > 0
+                ? rev.comment
+                : (rev.slots?.main?.content ?? null);
         if (c) {
             comment = new Previewmaker(
                 c,
@@ -266,13 +274,13 @@ const editPreviewTable = (
 const fetchUserGroupNames = async (userinfoResponse: string): Promise<void> => {
     const parsed = getJsObj(userinfoResponse) as {
         query?: {
-            users?: Record<string, { groups?: Array<string> }>;
-            globaluserinfo?: { groups?: Array<string> };
+            users?: Record<string, { groups?: string[] }>;
+            globaluserinfo?: { groups?: string[] };
         };
     } | null;
     const queryObj = parsed?.query;
     const user = anyChild(queryObj?.users);
-    const messages: Array<string> = [];
+    const messages: string[] = [];
     const ignored = new Set(['*', 'user', 'autoconfirmed', 'extendedconfirmed', 'named']);
 
     for (const groupName of user?.groups ?? []) {
@@ -322,7 +330,7 @@ const apiRevisionPreviewHTML = (_article: Title, download: PopupDownload): strin
                     string,
                     {
                         missing?: boolean;
-                        revisions?: Array<ApiRevisionEntry>;
+                        revisions?: ApiRevisionEntry[];
                     }
                 >;
             };
@@ -396,7 +404,7 @@ const apiImagepagePreviewHTML = (
                     string,
                     {
                         imagerepository?: string;
-                        revisions?: Array<ApiRevisionEntry>;
+                        revisions?: ApiRevisionEntry[];
                     }
                 >;
             };
@@ -478,7 +486,7 @@ const apiUserInfoPreviewHTML = (_article: Title, download: PopupDownload): strin
                         blockedby?: string;
                         blockpartial?: boolean;
                         gender?: string;
-                        groups?: Array<string>;
+                        groups?: string[];
                         registration?: string;
                         editcount?: number;
                     }
@@ -487,7 +495,7 @@ const apiUserInfoPreviewHTML = (_article: Title, download: PopupDownload): strin
                     locked?: unknown;
                     hidden?: unknown;
                     unattached?: Array<{ wiki: string }>;
-                    groups?: Array<string>;
+                    groups?: string[];
                 };
                 usercontribs?: Array<{ timestamp: string }>;
                 blocks?: Array<{ rangestart: string; rangeend: string; restrictions?: unknown }>;
@@ -499,7 +507,7 @@ const apiUserInfoPreviewHTML = (_article: Title, download: PopupDownload): strin
         return 'Userinfo preview failed :(';
     }
 
-    const ret: Array<string> = [];
+    const ret: string[] = [];
     const user = anyChild(queryobj.users);
     if (user) {
         const globaluserinfo = queryobj.globaluserinfo;
@@ -593,8 +601,8 @@ const apiHistoryPreviewHTML = (
     try {
         const jsobj = getJsObj(download.data) as {
             query?: {
-                usercontribs?: Array<ApiRevisionEntry>;
-                pages?: Record<string, { revisions?: Array<ApiRevisionEntry> }>;
+                usercontribs?: ApiRevisionEntry[];
+                pages?: Record<string, { revisions?: ApiRevisionEntry[] }>;
             };
         } | null;
         const edits = reallyContribs
@@ -606,6 +614,8 @@ const apiHistoryPreviewHTML = (
     }
 };
 
+const emptyHtmlGenerator = (): string => '';
+
 export const loadAPIPreview = (
     queryType: string,
     article: Title,
@@ -614,7 +624,7 @@ export const loadAPIPreview = (
 ): void => {
     const art = article.urlString();
     let url = `${pg.wiki.apiwikibase ?? ''}?format=json&formatversion=2&action=query&`;
-    let htmlGenerator: (a: Title, d: PopupDownload, n: Navpopup) => string = () => '';
+    let htmlGenerator: (a: Title, d: PopupDownload, n: Navpopup) => string = emptyHtmlGenerator;
 
     switch (queryType) {
         case 'history':

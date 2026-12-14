@@ -19,7 +19,7 @@ pnpm run deploy --no-build     # Deploy existing dist/ without rebuilding
 pnpm run deploy --no-delete    # Deploy without deleting removed/disabled pages on the wiki
 pnpm run test                  # Run unit tests in tests/ (Vitest)
 pnpm run typecheck             # Run TypeScript type check (tsc --noEmit)
-pnpm run lint:dev              # Lint scripts/ and tests/ with ESLint
+pnpm run lint                  # Lint repository with oxlint (type-aware)
 pnpm run fmt                   # Format repository with oxfmt
 ```
 
@@ -63,15 +63,14 @@ dist/                             # Generated build output (git-ignored)
 
 ### Code Style & TypeScript Rules
 
-- **TypeScript (`tsconfig.json`)**: `strict: true`, `noUncheckedIndexedAccess: true`, `exactOptionalPropertyTypes: true`, `noPropertyAccessFromIndexSignature: true`, `verbatimModuleSyntax: true`.
-- **ESLint (`eslint.config.js`)**:
-    - 4-space indentation, single quotes, semicolons, `curly`, `eqeqeq`.
-    - `func-style: 'error'` — use `const fn = () => ...` expressions rather than `function` declarations.
-    - `@typescript-eslint/array-type: 'generic'` — write `Array<T>`, not `T[]`.
-    - `@typescript-eslint/consistent-type-definitions` — prefer `interface` for object types.
-    - `@typescript-eslint/consistent-type-imports` — use `import type`.
-    - `@typescript-eslint/consistent-generic-constructors: 'type-annotation'` — e.g. `const s: Set<string> = new Set();`.
-- **Formatting (`.oxfmtrc.json`)**: `oxfmt` with `tabWidth: 4`, `printWidth: 100`, `singleQuote: true`, `trailingComma: 'all'`, `arrowParens: 'avoid'`, `endOfLine: 'lf'`.
+- **TypeScript (`tsconfig.json`)**: extends `@saoutax/config/tsconfig` (`strict: true`, `noUncheckedIndexedAccess: true`, `noImplicitOverride: true`, `erasableSyntaxOnly: true`, `verbatimModuleSyntax: true`) with `lib: ["ES2024", "DOM", "DOM.Iterable"]`.
+- **Oxlint (`oxlint.config.ts`)**: extends `@saoutax/config/oxlint` with type-aware linting (`oxlint-tsgolint`):
+    - `func-style: ['error', 'expression']` — use `const fn = () => ...` expressions rather than `function` declarations.
+    - `typescript/array-type: ['error', { default: 'array-simple' }]` — write `T[]` for simple types and `Array<T>` for complex types.
+    - `typescript/consistent-type-definitions: ['error', 'interface']` — prefer `interface` for object types.
+    - `typescript/consistent-type-imports` — use inline `type` imports (`import { type Foo } from '...'`).
+    - `unicorn/filename-case: kebabCase` for `scripts/` and `tests/` (disabled for `src/**` due to MediaWiki `Gadget-*.ts` naming; ES2021+ runtime rules are also disabled for `src/**` since gadgets target `es2017`).
+- **Formatting (`oxfmt.config.ts`)**: extends `@saoutax/config/oxfmt` (`tabWidth: 4` for code, `tabWidth: 2` for JSON/YAML, `printWidth: 100`, `singleQuote: true`, `trailingComma: 'all'`, `arrowParens: 'avoid'`, `endOfLine: 'lf'`).
 
 ## Verification Checklist
 
@@ -80,7 +79,7 @@ After modifying `scripts/` or build/deploy configuration, run:
 ```bash
 pnpm run fmt
 pnpm run typecheck
-pnpm run lint:dev
+pnpm run lint
 pnpm run test
 pnpm run validate
 pnpm run build

@@ -4,7 +4,7 @@ $(() => {
         return;
     }
     $('.colormu').each((_, ele) => {
-        ele.dataset['backgroundColor'] = $(ele).css('background-color');
+        ele.dataset.backgroundColor = $(ele).css('background-color');
     });
     const $body = $('body');
     const btn = insertToBottomRightCorner(wgULS('半隐黑幕', '半隱黑幕'))
@@ -22,7 +22,7 @@ $(() => {
         $body.toggleClass('heimu_toggle_on');
         $('.colormu').each((_, ele) => {
             const $thisColormu = $(ele);
-            const bgColor = ele.dataset['backgroundColor'] ?? '';
+            const bgColor = ele.dataset.backgroundColor ?? '';
             if ($thisColormu.hasClass('colormu_toggle_on')) {
                 $thisColormu.removeClass('colormu_toggle_on');
                 $thisColormu.css('background-color', bgColor);

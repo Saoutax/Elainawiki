@@ -1,5 +1,6 @@
 import { consola } from 'consola';
 import { Mwn } from 'mwn';
+import { z } from 'zod';
 import { MEDIAWIKI, WIKI_CONFIG } from '../config/constants';
 import type { DeployEnv } from '../config/schemas';
 import type { DeployUpdateItem } from './diff';
@@ -14,21 +15,21 @@ export interface DeployDeleteTask {
 }
 
 export interface BatchResult {
-    succeeded: Array<string>;
-    failures: Array<string>;
+    succeeded: string[];
+    failures: string[];
 }
 
 export interface WikiClient {
     fetchDeploymentState: () => Promise<Record<string, string>>;
-    savePages: (items: Array<DeploySaveTask>) => Promise<BatchResult>;
-    deletePages: (items: Array<DeployDeleteTask>) => Promise<BatchResult>;
+    savePages: (items: DeploySaveTask[]) => Promise<BatchResult>;
+    deletePages: (items: DeployDeleteTask[]) => Promise<BatchResult>;
     saveDeploymentState: (state: Record<string, string>, summary: string) => Promise<void>;
 }
 
 const DEFAULT_CONCURRENCY = 5;
 
 const runBounded = async <T extends { title: string }>(
-    items: Array<T>,
+    items: T[],
     concurrency: number,
     worker: (item: T) => Promise<void>,
 ): Promise<BatchResult> => {
@@ -36,8 +37,8 @@ const runBounded = async <T extends { title: string }>(
         return { succeeded: [], failures: [] };
     }
 
-    const succeeded: Array<string> = [];
-    const failures: Array<string> = [];
+    const succeeded: string[] = [];
+    const failures: string[] = [];
     let cursor = 0;
 
     const runWorker = async (): Promise<void> => {
@@ -50,8 +51,8 @@ const runBounded = async <T extends { title: string }>(
             try {
                 await worker(item);
                 succeeded.push(item.title);
-            } catch (err) {
-                const message = err instanceof Error ? err.message : String(err);
+            } catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
                 failures.push(`${item.title}: ${message}`);
             }
         }
@@ -79,10 +80,10 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
             rvprop: ['content'],
         });
         const content = 'missing' in data ? '' : (data.revisions?.[0]?.content ?? '');
-        return content ? (JSON.parse(content) as Record<string, string>) : {};
+        return content ? z.record(z.string(), z.string()).parse(JSON.parse(content)) : {};
     };
 
-    const savePages = async (items: Array<DeploySaveTask>): Promise<BatchResult> => {
+    const savePages = async (items: DeploySaveTask[]): Promise<BatchResult> => {
         const result = await runBounded(
             items,
             DEFAULT_CONCURRENCY,
@@ -96,17 +97,20 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
         };
     };
 
-    const deletePages = async (items: Array<DeployDeleteTask>): Promise<BatchResult> => {
+    const deletePages = async (items: DeployDeleteTask[]): Promise<BatchResult> => {
         const result = await runBounded(items, DEFAULT_CONCURRENCY, async ({ title, summary }) => {
             try {
                 await bot.delete(title, summary, { tags: 'Bot' });
-            } catch (err) {
-                const code = (err as { code?: string }).code;
+            } catch (error) {
+                const code =
+                    typeof error === 'object' && error !== null && 'code' in error
+                        ? error.code
+                        : undefined;
                 if (code === 'missingtitle') {
                     consola.warn(`Page ${title} was already missing on wiki, skipping delete.`);
                     return;
                 }
-                throw err;
+                throw error;
             }
         });
         return {

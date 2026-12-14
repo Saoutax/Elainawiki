@@ -1,15 +1,8 @@
 import { log } from './debug';
-import { fakeDownload, startDownload } from './downloader';
-import type { Downloader } from './downloader';
+import { type Downloader, fakeDownload, startDownload } from './downloader';
+import type { Navpopup } from './navpopup';
 import { pg } from './state';
-import type { NavpopupLike, PopupDownload, PopupTitle } from './types';
-
-export interface PageDownloadOwner {
-    idNumber: number;
-    article?: PopupTitle;
-    navpopup?: NavpopupLike;
-    addDownload?: (d: Downloader) => void;
-}
+import type { PopupDownload } from './types';
 
 export const findInPageCache = (url: string): number =>
     pg.cache.pages.findIndex(page => page.url === url);
@@ -26,7 +19,7 @@ export const addPageToCache = (download: PopupDownload): number => {
 export const getPage = (
     url: string,
     onComplete: (d: PopupDownload) => void,
-    owner: PageDownloadOwner,
+    owner: Navpopup,
 ): Downloader | null => {
     log('getPage');
     return startDownload(url, owner.idNumber, d => {
@@ -40,7 +33,7 @@ export const getPage = (
 export const getPageWithCaching = (
     url: string,
     onComplete: (d: PopupDownload) => void,
-    owner: PageDownloadOwner,
+    owner: Navpopup,
 ): void => {
     log(`getPageWithCaching, url=${url}`);
     const idx = findInPageCache(url);
@@ -51,7 +44,7 @@ export const getPageWithCaching = (
     }
     const d = getPage(url, onComplete, owner);
     if (d) {
-        owner.addDownload?.(d);
+        owner.addDownload(d);
         d.owner = owner;
     }
 };

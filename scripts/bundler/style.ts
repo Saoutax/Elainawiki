@@ -3,7 +3,7 @@ import { bundleAsync } from 'lightningcss';
 
 export interface StyleBundleOutput {
     code: Uint8Array;
-    importedFiles: Array<string>;
+    importedFiles: string[];
 }
 
 /**

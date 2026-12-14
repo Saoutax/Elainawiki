@@ -1,7 +1,7 @@
 import { getValueOf } from './options';
 import { pg } from './state';
 import { popupString, tprintf } from './strings';
-import { Title, stubCount } from './titles';
+import { stubCount, Title } from './titles';
 import { parenSplit, upcaseFirst } from './tools';
 import type { PopupDownload } from './types';
 
@@ -122,7 +122,7 @@ export const popupFilterStubDetect: PageInfoFilter = (data, _download, article) 
     return '';
 };
 
-export const defaultPopupFilters: Array<PageInfoFilter> = [
+export const defaultPopupFilters: PageInfoFilter[] = [
     popupFilterStubDetect,
     popupFilterPageSize,
     popupFilterCountLinks,
@@ -135,11 +135,11 @@ export const getPageInfo = (data: string, download: PopupDownload): string => {
     if (!data || data.length === 0) {
         return popupString('Empty page');
     }
-    const article = (download.owner?.article as Title | undefined) ?? new Title('');
-    const popupFilters = getValueOf<Array<PageInfoFilter>>('popupFilters') ?? [];
-    const extraPopupFilters = getValueOf<Array<PageInfoFilter>>('extraPopupFilters') ?? [];
+    const article = download.owner?.article ?? new Title('');
+    const popupFilters = getValueOf<PageInfoFilter[]>('popupFilters') ?? [];
+    const extraPopupFilters = getValueOf<PageInfoFilter[]>('extraPopupFilters') ?? [];
 
-    const pageInfoArray: Array<string> = [];
+    const pageInfoArray: string[] = [];
     for (const filter of [...popupFilters, ...extraPopupFilters]) {
         if (typeof filter === 'function') {
             const s = filter(data, download, article);

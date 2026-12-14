@@ -9,7 +9,7 @@ supportsUrlLoad: false
 skins: []
 
 actions:
-    - edit
+  - edit
 
 categories: []
 
@@ -22,7 +22,7 @@ type: general
 package: false
 
 rights:
-    - edit
+  - edit
 
 peers: []
 
@@ -31,4 +31,4 @@ dependencies: []
 enable: true
 
 files:
-    - Gadget-CtrlS.js
+  - Gadget-CtrlS.js

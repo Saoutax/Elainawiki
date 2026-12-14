@@ -25,10 +25,10 @@ rights: []
 peers: []
 
 dependencies:
-    - moment
-    # - ext.gadget.libPolyfill
+  - moment
+  # - ext.gadget.libPolyfill
 
 enable: true
 
 files:
-    - Gadget-LocalObjectStorage.js
+  - Gadget-LocalObjectStorage.js

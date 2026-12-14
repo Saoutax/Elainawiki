@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import type { ZodError } from 'zod';
+import { z, type ZodError } from 'zod';
 
 /**
  * Schema for an individual gadget's `definition.yaml` file.
@@ -67,7 +66,7 @@ export interface GadgetSetting {
     dirPath: string;
     config: GadgetConfig;
     enable: boolean;
-    files: Array<string>;
+    files: string[];
 }
 
 export const formatZodError = (err: ZodError): string =>

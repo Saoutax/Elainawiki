@@ -1,4 +1,4 @@
-import { glob, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { glob, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import process from 'node:process';
 import { consola } from 'consola';
@@ -12,13 +12,13 @@ interface BuildTask {
     srcFile: string;
     relOutFile: string;
     pageTitle: string;
-    baseSourcePaths: Array<string>;
+    baseSourcePaths: string[];
     kind: 'script' | 'css' | 'json';
 }
 
 export interface BuildResult {
     pages: Record<string, string>;
-    sourcePathsByTitle: Record<string, Array<string>>;
+    sourcePathsByTitle: Record<string, string[]>;
     gadgetCount: number;
     fileCount: number;
 }
@@ -34,8 +34,8 @@ const isUnderSrc = (moduleId: string): boolean => {
     return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
 };
 
-const collectGlobalTasks = async (): Promise<Array<BuildTask>> => {
-    const tasks: Array<BuildTask> = [];
+const collectGlobalTasks = async (): Promise<BuildTask[]> => {
+    const tasks: BuildTask[] = [];
 
     for await (const relFile of glob(['*.js', '*.ts', '*.css'], { cwd: PATHS.global })) {
         const fileName = basename(relFile);
@@ -53,7 +53,7 @@ const collectGlobalTasks = async (): Promise<Array<BuildTask>> => {
     return tasks;
 };
 
-const assertNoDuplicateTasks = (tasks: Array<BuildTask>): void => {
+const assertNoDuplicateTasks = (tasks: BuildTask[]): void => {
     const seenOutFiles: Set<string> = new Set();
     const seenTitles: Set<string> = new Set([MEDIAWIKI.gadgetsDefinition]);
 
@@ -74,10 +74,10 @@ const executeTask = async (
     { srcFile, relOutFile, pageTitle, baseSourcePaths, kind }: BuildTask,
 ): Promise<{
     pageEntry: readonly [string, string];
-    sourceEntry: readonly [string, Array<string>];
+    sourceEntry: readonly [string, string[]];
 }> => {
     let wrapped: Buffer;
-    let extraModules: Array<string>;
+    let extraModules: string[];
 
     if (kind === 'json') {
         const parsed = JSON.parse(await readFile(srcFile, 'utf8')) as unknown;
@@ -112,7 +112,7 @@ export const buildAll = async (): Promise<BuildResult> => {
     const start = performance.now();
     const { definitionText, enabledGadgets } = await resolveGadgetBuildPlan();
 
-    const gadgetTasks: Array<BuildTask> = enabledGadgets.flatMap(gadget =>
+    const gadgetTasks: BuildTask[] = enabledGadgets.flatMap(gadget =>
         gadget.resolvedFiles.map(({ srcFile, outName }) => ({
             srcFile,
             relOutFile: join('gadgets', gadget.name, outName),
@@ -140,7 +140,7 @@ export const buildAll = async (): Promise<BuildResult> => {
             ...Object.fromEntries(results.map(r => r.pageEntry)),
         };
 
-        const sourcePathsByTitle: Record<string, Array<string>> = {
+        const sourcePathsByTitle: Record<string, string[]> = {
             [MEDIAWIKI.gadgetsDefinition]: [
                 'src/gadgets/Gadgets-definition-list.yaml',
                 ':(glob)src/gadgets/*/definition.yaml',
@@ -177,8 +177,8 @@ export const buildAll = async (): Promise<BuildResult> => {
             gadgetCount: enabledGadgets.length,
             fileCount: allTasks.length,
         };
-    } catch (err) {
+    } catch (error) {
         await rm(stagingDir, { recursive: true, force: true });
-        throw err;
+        throw error;
     }
 };

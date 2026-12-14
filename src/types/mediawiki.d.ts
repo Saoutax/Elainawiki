@@ -1,3 +1,2 @@
 /// <reference types="oojs-ui" />
-
-import 'types-mediawiki';
+/// <reference types="types-mediawiki" />

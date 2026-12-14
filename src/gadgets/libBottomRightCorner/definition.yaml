@@ -29,5 +29,5 @@ dependencies: []
 enable: true
 
 files:
-    - Gadget-libBottomRightCorner.css
-    - Gadget-libBottomRightCorner.js
+  - Gadget-libBottomRightCorner.css
+  - Gadget-libBottomRightCorner.js

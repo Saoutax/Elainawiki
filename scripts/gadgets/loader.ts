@@ -1,12 +1,17 @@
 import { existsSync } from 'node:fs';
-import { readFile, readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { consola } from 'consola';
 import { load } from 'js-yaml';
 import { ZodError } from 'zod';
 import { PATHS } from '../config/constants';
-import { GadgetDefinitionSchema, GadgetListSchema, formatZodError } from '../config/schemas';
-import type { GadgetList, GadgetSetting } from '../config/schemas';
+import {
+    formatZodError,
+    GadgetDefinitionSchema,
+    type GadgetList,
+    GadgetListSchema,
+    type GadgetSetting,
+} from '../config/schemas';
 import { renderGadgetsDefinition } from './formatter';
 
 export interface ResolvedGadget extends GadgetSetting {
@@ -18,7 +23,7 @@ export interface ResolvedGadget extends GadgetSetting {
 
 export interface GadgetBuildPlan {
     definitionText: string;
-    enabledGadgets: Array<ResolvedGadget>;
+    enabledGadgets: ResolvedGadget[];
     totalCount: number;
 }
 
@@ -28,7 +33,7 @@ export interface GadgetBuildPlan {
 const resolveGadgetSourceFiles = (
     name: string,
     dirPath: string,
-    files: Array<string>,
+    files: string[],
 ): Array<{ srcFile: string; outName: string }> => {
     const resolved: Array<{ srcFile: string; outName: string }> = [];
 
@@ -61,7 +66,7 @@ const resolveGadgetSourceFiles = (
     return resolved;
 };
 
-const loadAllGadgets = async (): Promise<Array<ResolvedGadget>> => {
+const loadAllGadgets = async (): Promise<ResolvedGadget[]> => {
     const entries = await readdir(PATHS.gadgets, { withFileTypes: true });
     const dirs = entries.filter(entry => entry.isDirectory());
 
@@ -77,10 +82,14 @@ const loadAllGadgets = async (): Promise<Array<ResolvedGadget>> => {
                 const resolvedFiles = enable ? resolveGadgetSourceFiles(name, dirPath, files) : [];
 
                 return { name, dirPath, config, enable, files, resolvedFiles };
-            } catch (err) {
+            } catch (error) {
                 const detail =
-                    err instanceof ZodError ? formatZodError(err) : (err as Error).message;
-                throw new Error(`[Gadget:${name}] Invalid definition: ${detail}`, { cause: err });
+                    error instanceof ZodError
+                        ? formatZodError(error)
+                        : error instanceof Error
+                          ? error.message
+                          : String(error);
+                throw new Error(`[Gadget:${name}] Invalid definition: ${detail}`, { cause: error });
             }
         }),
     );
@@ -90,9 +99,14 @@ const loadGadgetList = async (): Promise<GadgetList> => {
     const listPath = join(PATHS.gadgets, 'Gadgets-definition-list.yaml');
     try {
         return GadgetListSchema.parse(load(await readFile(listPath, 'utf8')));
-    } catch (err) {
-        const detail = err instanceof ZodError ? formatZodError(err) : (err as Error).message;
-        throw new Error(`[Gadgets-definition-list.yaml] Invalid list: ${detail}`, { cause: err });
+    } catch (error) {
+        const detail =
+            error instanceof ZodError
+                ? formatZodError(error)
+                : error instanceof Error
+                  ? error.message
+                  : String(error);
+        throw new Error(`[Gadgets-definition-list.yaml] Invalid list: ${detail}`, { cause: error });
     }
 };
 

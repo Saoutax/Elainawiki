@@ -71,7 +71,7 @@ const main = defineCommand({
     },
 });
 
-void runMain(main).catch((err: unknown) => {
-    consola.error(err);
+void runMain(main).catch((error: unknown) => {
+    consola.error(error);
     process.exitCode = 1;
 });

@@ -30,7 +30,7 @@ export const renderGadgetsDefinition = (
     list: GadgetList,
     byName: ReadonlyMap<string, GadgetSetting>,
 ): string => {
-    const lines: Array<string> = ['{{Gadgets-definition-top}}', ''];
+    const lines: string[] = ['{{Gadgets-definition-top}}', ''];
 
     for (const section of list) {
         lines.push(`== ${section.section} ==`);

@@ -5,18 +5,17 @@ export const newOption = (name: string, def: unknown): void => {
     pg.optionDefault[name] = def;
 };
 
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters
 export const getValueOf = <T = unknown>(varName: string): T => {
     if (pg.option[varName] === null || typeof pg.option[varName] === 'undefined') {
-        const winRecord = window as unknown as Record<string, unknown>;
-        pg.option[varName] =
-            typeof winRecord[varName] !== 'undefined'
-                ? winRecord[varName]
-                : pg.optionDefault[varName];
+        const winVal: unknown = Reflect.get(window, varName);
+        pg.option[varName] = typeof winVal !== 'undefined' ? winVal : pg.optionDefault[varName];
     }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     return pg.option[varName] as T;
 };
 
-export const setOptions = (defaultFilters: Array<unknown>): void => {
+export const setOptions = (defaultFilters: unknown[]): void => {
     const userGroups = mw.config.get('wgUserGroups') ?? [];
     const userIsSysop = userGroups.includes('sysop');
 

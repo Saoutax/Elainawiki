@@ -31,34 +31,34 @@ const builtinTransformers: Transformer[] = [
     {
         type: 'date',
         match: t => t instanceof Date,
-        encode: d => (d as Date).toISOString(),
+        encode: d => (d instanceof Date ? d.toISOString() : ''),
         decode: d => new Date(d),
     },
     {
         type: 'set',
         match: t => t instanceof Set,
-        encode: s => JSON.stringify([...(s as Set<unknown>).values()]),
+        encode: s => (s instanceof Set ? JSON.stringify([...s.values()]) : '[]'),
         decode: s => new Set(JSON.parse(s)),
     },
     {
         type: 'map',
         match: t => t instanceof Map,
-        encode: m => JSON.stringify([...(m as Map<unknown, unknown>).entries()]),
+        encode: m => (m instanceof Map ? JSON.stringify([...m.entries()]) : '[]'),
         decode: m => new Map(JSON.parse(m)),
     },
     {
         type: 'regexp',
         match: t => t instanceof RegExp,
         encode: r => String(r),
-        decode: r => new RegExp(r.slice(1, r.length - 1)),
+        decode: r => new RegExp(r.slice(1, -1)),
     },
 ];
 const externalTransformers: Transformer[] = [];
 
 class LocalObjectStorage {
-    static #EXPIRES_PREFIX = '__EXPIRES__';
-    #keyPrefix: string;
-    #expires?: [number, string];
+    static readonly #EXPIRES_PREFIX = '__EXPIRES__';
+    readonly #keyPrefix: string;
+    readonly #expires?: [number, string];
 
     static plugins: {
         transformers: {
@@ -126,19 +126,15 @@ class LocalObjectStorage {
     get _keyPrefix() {
         return this.#keyPrefix;
     }
-    #calcExpiresAtPrefix = (expires?: [number, string]): string => {
+    readonly #calcExpiresAtPrefix = (expires?: [number, string]): string => {
         if (!this.#expires) {
             return '';
         }
-        return (
-            `${LocalObjectStorage.#EXPIRES_PREFIX}` +
-            moment()
-                .add(expires?.[0] ?? this.#expires[0], expires?.[1] ?? this.#expires[1])
-                .valueOf() +
-            `|`
-        );
+        return `${LocalObjectStorage.#EXPIRES_PREFIX}${moment()
+            .add(expires?.[0] ?? this.#expires[0], expires?.[1] ?? this.#expires[1])
+            .valueOf()}|`;
     };
-    #getAllKeys = (): string[] =>
+    readonly #getAllKeys = (): string[] =>
         Object.keys(localStorage).filter(key => key.startsWith(this.#keyPrefix));
     getAllKeys() {
         return this.#getAllKeys().map(n => n.replace(this.#keyPrefix, ''));
@@ -177,10 +173,10 @@ class LocalObjectStorage {
                         return fallback ?? null;
                     }
                     value = value.slice(separatorIndex + 1);
-                } catch (e) {
+                } catch (error) {
                     console.error(
                         `LocalObjectStorage can't parse expires prefix of key ${key}, removing item...`,
-                        e,
+                        error,
                     );
                     this.removeItem(key);
                     return fallback ?? null;
@@ -220,10 +216,10 @@ class LocalObjectStorage {
         }
         try {
             return JSON.parse(value.replace('JSON|', ''));
-        } catch (e) {
+        } catch (error) {
             console.error(
                 `LocalObjectStorage can's transform value of key ${key} to JSON and return \`undefined\`...`,
-                e,
+                error,
             );
             return undefined;
         }
@@ -249,10 +245,10 @@ class LocalObjectStorage {
                         `${this.#calcExpiresAtPrefix(expires)}${type}|${encode(value)}`,
                     );
                     return;
-                } catch (e) {
+                } catch (error) {
                     console.error(
                         `LocalObjectStorage can's transform value of key ${key} from type ${type} and skip...`,
-                        e,
+                        error,
                     );
                 }
             }
@@ -262,10 +258,10 @@ class LocalObjectStorage {
                 `${this.#keyPrefix}${key}`,
                 `${this.#calcExpiresAtPrefix(expires)}JSON|${JSON.stringify(value)}`,
             );
-        } catch (e) {
+        } catch (error) {
             console.error(
                 `LocalObjectStorage can's transform value of key ${key} from JSON and skip...`,
-                e,
+                error,
             );
         }
     }
