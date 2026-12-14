@@ -8,8 +8,6 @@ import { createWikiClient } from './client';
 import { diffDeploy, hashPages, loadDistArtifacts } from './diff';
 import { createGitSummaryResolver } from './git';
 
-loadDotenv();
-
 export interface DeployOptions {
     dryRun?: boolean | undefined;
     skipBuild?: boolean | undefined;
@@ -32,6 +30,7 @@ const inferFallbackPaths = (title: string): string[] => {
 };
 
 export const deploy = async (options: DeployOptions = {}): Promise<void> => {
+    loadDotenv({ quiet: true });
     const artifacts = options.skipBuild ? await loadDistArtifacts() : await buildAll();
     const { pages, sourcePathsByTitle } = artifacts;
     const currentHashes = hashPages(pages);
