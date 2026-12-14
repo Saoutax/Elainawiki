@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { glob, readFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { MEDIAWIKI, PATHS, PROTECTED_PAGES } from '../config/constants';
@@ -21,6 +22,11 @@ export interface DeployDiff {
     toDelete: Array<string>;
 }
 
+export interface DistArtifacts {
+    pages: Record<string, string>;
+    sourcePathsByTitle: Record<string, Array<string>>;
+}
+
 export const sha256 = (content: string): string =>
     createHash('sha256').update(content, 'utf8').digest('hex');
 
@@ -36,15 +42,29 @@ export const hashPages = (pages: Record<string, string>): ContentHashMap =>
     );
 
 /**
- * Load all built pages from `dist/` (used when `--no-build` is specified).
+ * Load and validate built pages and manifest from `dist/` (used when `--no-build` is specified).
  */
-export const loadDistPages = async (): Promise<Record<string, string>> => {
+export const loadDistArtifacts = async (): Promise<DistArtifacts> => {
+    const defFile = join(PATHS.distGadgets, 'Gadgets-definition');
+    if (!existsSync(PATHS.dist) || !existsSync(defFile)) {
+        throw new Error(
+            'Missing or incomplete dist/ build artifacts (Gadgets-definition not found). Run `pnpm run build` first.',
+        );
+    }
+
     const filePaths: Array<string> = [];
     for await (const relPath of glob('**/*', { cwd: PATHS.dist })) {
+        if (relPath === 'manifest.json') {
+            continue;
+        }
         const fullPath = join(PATHS.dist, relPath);
         if ((await stat(fullPath)).isFile()) {
             filePaths.push(fullPath);
         }
+    }
+
+    if (filePaths.length === 0) {
+        throw new Error('dist/ contains no deployable files. Run `pnpm run build` first.');
     }
 
     const entries = await Promise.all(
@@ -55,7 +75,18 @@ export const loadDistPages = async (): Promise<Record<string, string>> => {
         }),
     );
 
-    return Object.fromEntries(entries);
+    let sourcePathsByTitle: Record<string, Array<string>> = {};
+    if (existsSync(PATHS.manifest)) {
+        const raw = JSON.parse(await readFile(PATHS.manifest, 'utf8')) as {
+            sourcePathsByTitle?: Record<string, Array<string>>;
+        };
+        sourcePathsByTitle = raw.sourcePathsByTitle ?? {};
+    }
+
+    return {
+        pages: Object.fromEntries(entries),
+        sourcePathsByTitle,
+    };
 };
 
 /**

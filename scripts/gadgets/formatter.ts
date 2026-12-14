@@ -17,7 +17,9 @@ export const formatDefinitionLine = ({ name, config, files }: GadgetSetting): st
         return [];
     });
 
-    const normalizedFiles = files.map(file => file.replace(/^Gadget-/, '')).join('|');
+    const normalizedFiles = files
+        .map(file => file.replace(/^Gadget-/, '').replace(/\.ts$/, '.js'))
+        .join('|');
     return `* ${name}[${parts.join('|')}]|${normalizedFiles}`;
 };
 

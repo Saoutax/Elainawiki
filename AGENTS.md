@@ -14,9 +14,9 @@ Use `pnpm` (configured via `packageManager` in `package.json`):
 pnpm run validate              # Validate all gadget definitions, section list, and source files
 pnpm run build                 # Validate definitions, bundle JS/TS (Rolldown) & CSS (LightningCSS) into dist/
 pnpm run deploy                # Build + deploy changed/deleted pages to wiki (requires .env credentials)
-pnpm run deploy -- --dry-run   # Build + preview deployment plan without modifying the wiki
-pnpm run deploy -- --no-build  # Deploy existing dist/ without rebuilding
-pnpm run deploy -- --no-delete # Deploy without deleting removed/disabled pages on the wiki
+pnpm run deploy --dry-run      # Build + preview deployment plan without modifying the wiki
+pnpm run deploy --no-build     # Deploy existing dist/ without rebuilding
+pnpm run deploy --no-delete    # Deploy without deleting removed/disabled pages on the wiki
 pnpm run test                  # Run unit tests in tests/ (Vitest)
 pnpm run typecheck             # Run TypeScript type check (tsc --noEmit)
 pnpm run lint:dev              # Lint scripts/ and tests/ with ESLint
@@ -84,5 +84,5 @@ pnpm run lint:dev
 pnpm run test
 pnpm run validate
 pnpm run build
-pnpm run deploy -- --dry-run
+pnpm run deploy --dry-run
 ```

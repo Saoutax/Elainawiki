@@ -10,6 +10,10 @@ env:
     USERAGENT: ${{ secrets.USERAGENT }}
     PASSWORD: ${{ secrets.PASSWORD }}
 
+concurrency:
+    group: deploy-wiki
+    cancel-in-progress: false
+
 jobs:
     deploy:
         runs-on: ubuntu-latest

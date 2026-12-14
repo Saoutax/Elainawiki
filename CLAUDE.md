@@ -4,33 +4,33 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-MediaWiki gadget management for elaina.miraheze.org. Manages custom CSS/JS (gadgets and global styles) via a build pipeline that transpiles TypeScript, minifies CSS, and deploys to the wiki using a bot account through the MediaWiki API.
+MediaWiki gadget management for elaina.miraheze.org. Manages custom CSS/JS (gadgets and global styles) via a build pipeline that bundles TypeScript/JavaScript, minifies CSS, and deploys to the wiki using a bot account through the MediaWiki API.
 
 ## Commands
 
 ```bash
+pnpm run validate              # Validate gadget definitions and source files
 pnpm run build                 # Build: bundle TS/JS (Rolldown, ES2017/CJS) & CSS (LightningCSS), output to dist/
 pnpm run deploy                # Build + deploy to wiki via MediaWiki API (requires .env credentials)
-pnpm run deploy -- --dry-run   # Preview deployment changes without modifying the wiki
+pnpm run deploy --dry-run      # Preview deployment changes without modifying the wiki
+pnpm run test                  # Run unit tests in tests/ (Vitest)
 pnpm run typecheck             # Type-check with TypeScript (tsc --noEmit)
 pnpm run fmt                   # Format code with oxfmt
-pnpm run lint:dev              # Lint scripts/ directory with ESLint
+pnpm run lint:dev              # Lint scripts/ and tests/ with ESLint
 ```
 
-Deployment runs automatically via GitHub Actions on push to `main` touching `src/`.
+Deployment runs automatically via GitHub Actions on push to `main`.
 
 ## Directory Structure
 
 ```
-scripts/              # Build & deploy toolchain (TypeScript, Node.js)
-  run.ts              # CLI entry (citty + consola): build | deploy [--dry-run] [--no-build]
-  build/
-    build.ts          # Bundle JS/TS (Rolldown) + CSS (LightningCSS bundleAsync), wrap in <nowiki>
-    definition.ts     # Parse & validate gadget definitions → generate MediaWiki:Gadgets-definition
-    schema.ts         # Zod schemas & inferred types for gadget definitions and lists
-  deploy/
-    deploy.ts         # mwn bot: push dist/ files & delete removed pages, update MediaWiki:Deployment.json
-    utils.ts          # node:crypto SHA-256 hashing & deployment diffing
+scripts/              # Build & deploy toolchain (TypeScript, Node.js ESM; entry: cli.ts)
+  cli.ts              # CLI entry (citty + consola): validate | build | deploy
+  config/             # Constants & Zod schemas (constants.ts, schemas.ts)
+  gadgets/            # Definition loader & MediaWiki:Gadgets-definition formatter
+  bundler/            # Rolldown JS/TS bundler, LightningCSS style bundler, <nowiki> wrapper
+  wiki/               # mwn client, SHA-256 diffing, simple-git summary resolver, deploy orchestrator
+tests/                # Vitest unit tests
 
 src/                  # Source code
   gadgets/            # Individual gadget directories
@@ -45,11 +45,3 @@ src/                  # Source code
 dist/                 # Build output (generated, not committed)
 .github/workflows/    # CI: GitHub Actions deploy workflow
 ```
-
-## Key Architecture
-
-- **Gadgets**: Each gadget lives in `src/gadgets/{Name}/` with a `definition.yaml` configuring ResourceLoader settings (rights, dependencies, skins, type) plus an `enable` flag and `files` list. Source files follow the `Gadget-*` naming convention.
-- **Build pipeline**: Reads and validates all gadget definitions with Zod, resolves enabled gadgets, generates the `MediaWiki:Gadgets-definition` page content. Bundles TS/JS→ES2017/CommonJS single files via Rolldown, and bundles/minifies CSS via LightningCSS. All output is wrapped in `/* <nowiki> */` blocks per MediaWiki convention.
-- **Deploy**: Uses `mwn` bot to push `dist/` files to the wiki and remove deleted/disabled pages. Tracks deployed state in `MediaWiki:Deployment.json` (SHA-256 hashes) for incremental updates — only changed files are re-uploaded.
-- **Config files**: `.env` holds bot credentials (USERAGENT, PASSWORD).
-- **Global styles**: `src/global/` contains site-wide CSS (Common.css, Citizen.css theme) and group-specific styles (interface-admin, sysop, patroller).

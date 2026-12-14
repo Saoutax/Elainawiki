@@ -1,5 +1,5 @@
-import { glob, mkdir, rm, writeFile } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, relative } from 'node:path';
+import { glob, mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import process from 'node:process';
 import { consola } from 'consola';
 import { MEDIAWIKI, PATHS } from '../config/constants';
@@ -10,7 +10,7 @@ import { wrapCode } from './wrap';
 
 interface BuildTask {
     srcFile: string;
-    outFile: string;
+    relOutFile: string;
     pageTitle: string;
     baseSourcePaths: Array<string>;
     kind: 'script' | 'css';
@@ -34,23 +34,18 @@ const isUnderSrc = (moduleId: string): boolean => {
     return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
 };
 
-const collectDirTasks = async (
-    srcDir: string,
-    outDir: string,
-    patterns: Array<string>,
-    baseSourceDir?: string,
-): Promise<Array<BuildTask>> => {
+const collectGlobalTasks = async (): Promise<Array<BuildTask>> => {
     const tasks: Array<BuildTask> = [];
 
-    for await (const relFile of glob(patterns, { cwd: srcDir })) {
+    for await (const relFile of glob(['*.js', '*.ts', '*.css'], { cwd: PATHS.global })) {
         const fileName = basename(relFile);
         const outName = fileName.replace(/\.ts$/, '.js');
-        const srcFile = join(srcDir, relFile);
+        const srcFile = join(PATHS.global, relFile);
         tasks.push({
             srcFile,
-            outFile: join(outDir, outName),
+            relOutFile: join('global', outName),
             pageTitle: `${MEDIAWIKI.prefix}${outName}`,
-            baseSourcePaths: [toRepoRelative(baseSourceDir ?? srcFile)],
+            baseSourcePaths: [toRepoRelative(srcFile)],
             kind: fileName.endsWith('.css') ? 'css' : 'script',
         });
     }
@@ -58,21 +53,36 @@ const collectDirTasks = async (
     return tasks;
 };
 
-const executeTask = async ({
-    srcFile,
-    outFile,
-    pageTitle,
-    baseSourcePaths,
-    kind,
-}: BuildTask): Promise<{
+const assertNoDuplicateTasks = (tasks: Array<BuildTask>): void => {
+    const seenOutFiles: Set<string> = new Set();
+    const seenTitles: Set<string> = new Set([MEDIAWIKI.gadgetsDefinition]);
+
+    for (const task of tasks) {
+        if (seenOutFiles.has(task.relOutFile)) {
+            throw new Error(`Duplicate build output path: ${task.relOutFile}`);
+        }
+        if (seenTitles.has(task.pageTitle)) {
+            throw new Error(`Duplicate target wiki page title: ${task.pageTitle}`);
+        }
+        seenOutFiles.add(task.relOutFile);
+        seenTitles.add(task.pageTitle);
+    }
+};
+
+const executeTask = async (
+    stagingDir: string,
+    { srcFile, relOutFile, pageTitle, baseSourcePaths, kind }: BuildTask,
+): Promise<{
     pageEntry: readonly [string, string];
     sourceEntry: readonly [string, Array<string>];
 }> => {
     let raw: Uint8Array | string;
-    let extraModules: Array<string> = [];
+    let extraModules: Array<string>;
 
     if (kind === 'css') {
-        raw = await bundleStyle(srcFile);
+        const result = await bundleStyle(srcFile);
+        raw = result.code;
+        extraModules = result.importedFiles.filter(isUnderSrc).map(toRepoRelative);
     } else {
         const result = await bundleScript(srcFile);
         raw = result.code;
@@ -80,6 +90,7 @@ const executeTask = async ({
     }
 
     const wrapped = wrapCode(raw);
+    const outFile = join(stagingDir, relOutFile);
     await mkdir(dirname(outFile), { recursive: true });
     await writeFile(outFile, wrapped);
 
@@ -91,57 +102,69 @@ const executeTask = async ({
 };
 
 /**
- * Build all enabled gadgets and global styles into `dist/` and return in-memory page contents.
+ * Build all enabled gadgets and global styles into a staging directory,
+ * then promote atomically to `dist/` and return in-memory page contents.
  */
 export const buildAll = async (): Promise<BuildResult> => {
     const start = performance.now();
-    await rm(PATHS.dist, { recursive: true, force: true });
-    await mkdir(PATHS.distGadgets, { recursive: true });
-
     const { definitionText, enabledGadgets } = await resolveGadgetBuildPlan();
-    await writeFile(join(PATHS.distGadgets, 'Gadgets-definition'), definitionText);
 
-    const gadgetTaskGroups = await Promise.all(
-        enabledGadgets.map(gadget =>
-            collectDirTasks(
-                gadget.dirPath,
-                join(PATHS.distGadgets, gadget.name),
-                ['Gadget-*.js', 'Gadget-*.ts', 'Gadget-*.css'],
-                gadget.dirPath,
-            ),
-        ),
+    const gadgetTasks: Array<BuildTask> = enabledGadgets.flatMap(gadget =>
+        gadget.resolvedFiles.map(({ srcFile, outName }) => ({
+            srcFile,
+            relOutFile: join('gadgets', gadget.name, outName),
+            pageTitle: `${MEDIAWIKI.prefix}${outName}`,
+            baseSourcePaths: [toRepoRelative(gadget.dirPath)],
+            kind: outName.endsWith('.css') ? 'css' : 'script',
+        })),
     );
-    const globalTasks = await collectDirTasks(PATHS.global, PATHS.distGlobal, [
-        '*.js',
-        '*.ts',
-        '*.css',
-    ]);
+    const globalTasks = await collectGlobalTasks();
+    const allTasks = [...gadgetTasks, ...globalTasks];
+    assertNoDuplicateTasks(allTasks);
 
-    const allTasks = [...gadgetTaskGroups.flat(), ...globalTasks];
-    const results = await Promise.all(allTasks.map(executeTask));
+    const stagingDir = resolve(`${PATHS.dist}.tmp-${process.pid}`);
+    await rm(stagingDir, { recursive: true, force: true });
 
-    const pages: Record<string, string> = {
-        [MEDIAWIKI.gadgetsDefinition]: definitionText.trim(),
-        ...Object.fromEntries(results.map(r => r.pageEntry)),
-    };
+    try {
+        await mkdir(join(stagingDir, 'gadgets'), { recursive: true });
+        await writeFile(join(stagingDir, 'gadgets', 'Gadgets-definition'), definitionText);
 
-    const sourcePathsByTitle: Record<string, Array<string>> = {
-        [MEDIAWIKI.gadgetsDefinition]: [
-            'src/gadgets/Gadgets-definition-list.yaml',
-            ':(glob)src/gadgets/*/definition.yaml',
-        ],
-        ...Object.fromEntries(results.map(r => r.sourceEntry)),
-    };
+        const results = await Promise.all(allTasks.map(task => executeTask(stagingDir, task)));
 
-    const elapsed = Math.round(performance.now() - start);
-    consola.success(
-        `Built ${enabledGadgets.length} gadgets and ${allTasks.length} files in ${elapsed}ms`,
-    );
+        const pages: Record<string, string> = {
+            [MEDIAWIKI.gadgetsDefinition]: definitionText.trim(),
+            ...Object.fromEntries(results.map(r => r.pageEntry)),
+        };
 
-    return {
-        pages,
-        sourcePathsByTitle,
-        gadgetCount: enabledGadgets.length,
-        fileCount: allTasks.length,
-    };
+        const sourcePathsByTitle: Record<string, Array<string>> = {
+            [MEDIAWIKI.gadgetsDefinition]: [
+                'src/gadgets/Gadgets-definition-list.yaml',
+                ':(glob)src/gadgets/*/definition.yaml',
+            ],
+            ...Object.fromEntries(results.map(r => r.sourceEntry)),
+        };
+
+        await writeFile(
+            join(stagingDir, 'manifest.json'),
+            JSON.stringify({ sourcePathsByTitle }, null, 2),
+        );
+
+        await rm(PATHS.dist, { recursive: true, force: true });
+        await rename(stagingDir, PATHS.dist);
+
+        const elapsed = Math.round(performance.now() - start);
+        consola.success(
+            `Built ${enabledGadgets.length} gadgets and ${allTasks.length} files in ${elapsed}ms`,
+        );
+
+        return {
+            pages,
+            sourcePathsByTitle,
+            gadgetCount: enabledGadgets.length,
+            fileCount: allTasks.length,
+        };
+    } catch (err) {
+        await rm(stagingDir, { recursive: true, force: true });
+        throw err;
+    }
 };

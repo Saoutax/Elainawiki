@@ -1,5 +1,4 @@
 import { simpleGit } from 'simple-git';
-import type { LogOptions } from 'simple-git';
 
 export interface CommitInfo {
     hash: string;
@@ -8,18 +7,19 @@ export interface CommitInfo {
     coAuthors: Array<string>;
 }
 
-interface RawCommitFields {
-    hash: string;
-    message: string;
-    author: string;
-    coAuthors: string;
-}
+const MAX_SUMMARY_LENGTH = 255;
+const FIELD_SEPARATOR = '\x1f';
+const GIT_LOG_FORMAT = `%H${FIELD_SEPARATOR}%s${FIELD_SEPARATOR}%an${FIELD_SEPARATOR}%(trailers:key=Co-authored-by,valueonly,separator=|)`;
 
-const LOG_FORMAT: RawCommitFields = {
-    hash: '%H',
-    message: '%s',
-    author: '%an',
-    coAuthors: '%(trailers:key=Co-authored-by,valueonly,separator=|)',
+/**
+ * Strip MediaWiki link-breaking characters and collapse to a single first line.
+ */
+export const sanitizeSummaryText = (text: string): string => {
+    const firstLine = text.split(/\r?\n/)[0] ?? '';
+    return firstLine
+        .replace(/[[\]|{}\r\n]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
 };
 
 /**
@@ -30,11 +30,12 @@ export const parseCoAuthors = (raw: string, primaryAuthor: string): Array<string
         return [];
     }
 
-    const seen: Set<string> = new Set([primaryAuthor]);
+    const normalizedPrimary = sanitizeSummaryText(primaryAuthor);
+    const seen: Set<string> = new Set(normalizedPrimary ? [normalizedPrimary] : []);
     const result: Array<string> = [];
 
     for (const part of raw.split('|')) {
-        const name = part.replace(/\s*<[^>]*>$/, '').trim();
+        const name = sanitizeSummaryText(part.replace(/\s*<[^>]*>$/, ''));
         if (name && !seen.has(name)) {
             seen.add(name);
             result.push(name);
@@ -45,19 +46,37 @@ export const parseCoAuthors = (raw: string, primaryAuthor: string): Array<string
 };
 
 /**
- * Format a MediaWiki edit summary from commit metadata and optional co-authors.
+ * Format a MediaWiki edit summary from commit metadata and optional co-authors,
+ * keeping only the first line of the commit message and enforcing a safe length limit.
  */
-export const formatCommitSummary = (info: CommitInfo | null): string => {
+export const formatCommitSummary = (
+    info: CommitInfo | null,
+    maxLength = MAX_SUMMARY_LENGTH,
+): string => {
     if (!info) {
         return 'Git commit';
     }
 
-    const base = `Git commit: [[git:commit/${info.hash}|${info.message}]], authored by ${info.author}`;
-    if (info.coAuthors.length === 0) {
-        return base;
+    const author = sanitizeSummaryText(info.author) || 'unknown';
+    const coAuthors = info.coAuthors.map(sanitizeSummaryText).filter(Boolean);
+    const coAuthorSuffix = coAuthors.length > 0 ? ` (co-authored by ${coAuthors.join(', ')})` : '';
+    const prefix = `Git commit: [[git:commit/${info.hash}|`;
+    const suffix = `]], authored by ${author}${coAuthorSuffix}`;
+
+    const message = sanitizeSummaryText(info.message);
+    const availableForMsg = maxLength - prefix.length - suffix.length;
+
+    let finalSummary: string;
+    if (availableForMsg >= message.length) {
+        finalSummary = `${prefix}${message}${suffix}`;
+    } else if (availableForMsg > 3) {
+        finalSummary = `${prefix}${message.slice(0, availableForMsg - 3).trimEnd()}...${suffix}`;
+    } else {
+        const raw = `${prefix}${message}${suffix}`;
+        finalSummary = raw.length > maxLength ? `${raw.slice(0, maxLength - 3)}...` : raw;
     }
 
-    return `${base} (co-authored by ${info.coAuthors.join(', ')})`;
+    return finalSummary;
 };
 
 export interface GitSummaryResolver {
@@ -73,28 +92,27 @@ export const createGitSummaryResolver = (): GitSummaryResolver => {
     const cache: Map<string, Promise<CommitInfo | null>> = new Map();
 
     const queryCommit = async (paths: Array<string>): Promise<CommitInfo | null> => {
-        const pathArgs =
-            paths.length > 0
-                ? { '--': null, ...Object.fromEntries(paths.map(p => [p, null])) }
-                : {};
+        const args = ['log', '-n', '1', `--format=${GIT_LOG_FORMAT}`];
+        if (paths.length > 0) {
+            args.push('--', ...paths);
+        }
 
-        const options: LogOptions<RawCommitFields> & Record<string, unknown> = {
-            maxCount: 1,
-            format: LOG_FORMAT,
-            ...pathArgs,
-        };
+        const rawOutput = (await git.raw(args)).trim();
+        if (!rawOutput) {
+            return null;
+        }
 
-        const result = await git.log<RawCommitFields>(options);
-        const latest = result.latest;
-        if (!latest) {
+        const [hash = '', message = '', author = '', coAuthorsRaw = ''] =
+            rawOutput.split(FIELD_SEPARATOR);
+        if (!hash) {
             return null;
         }
 
         return {
-            hash: latest.hash,
-            message: latest.message,
-            author: latest.author,
-            coAuthors: parseCoAuthors(latest.coAuthors, latest.author),
+            hash,
+            message,
+            author,
+            coAuthors: parseCoAuthors(coAuthorsRaw, author),
         };
     };
 

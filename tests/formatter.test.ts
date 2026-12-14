@@ -6,7 +6,7 @@ const makeGadget = (overrides: Partial<GadgetSetting> = {}): GadgetSetting => ({
     name: 'TestGadget',
     dirPath: '/tmp/TestGadget',
     enable: true,
-    files: ['Gadget-TestGadget.js', 'TestGadget.css'],
+    files: ['Gadget-TestGadget.ts', 'TestGadget.css'],
     config: {
         ResourceLoader: true,
         hidden: false,

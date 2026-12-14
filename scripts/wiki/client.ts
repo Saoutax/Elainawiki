@@ -2,7 +2,7 @@ import { consola } from 'consola';
 import { Mwn } from 'mwn';
 import { MEDIAWIKI, WIKI_CONFIG } from '../config/constants';
 import type { DeployEnv } from '../config/schemas';
-import type { ContentHashMap, DeployUpdateItem } from './diff';
+import type { DeployUpdateItem } from './diff';
 
 export interface DeploySaveTask extends DeployUpdateItem {
     summary: string;
@@ -17,8 +17,43 @@ export interface WikiClient {
     fetchDeploymentState: () => Promise<Record<string, string>>;
     savePages: (items: Array<DeploySaveTask>) => Promise<Array<string>>;
     deletePages: (items: Array<DeployDeleteTask>) => Promise<Array<string>>;
-    saveDeploymentState: (state: ContentHashMap, summary: string) => Promise<void>;
+    saveDeploymentState: (state: Record<string, string>, summary: string) => Promise<void>;
 }
+
+const DEFAULT_CONCURRENCY = 5;
+
+const runBounded = async <T extends { title: string }>(
+    items: Array<T>,
+    concurrency: number,
+    worker: (item: T) => Promise<void>,
+): Promise<Array<string>> => {
+    if (items.length === 0) {
+        return [];
+    }
+
+    const failures: Array<string> = [];
+    let cursor = 0;
+
+    const runWorker = async (): Promise<void> => {
+        while (cursor < items.length) {
+            const index = cursor++;
+            const item = items[index];
+            if (!item) {
+                continue;
+            }
+            try {
+                await worker(item);
+            } catch (err) {
+                const message = err instanceof Error ? err.message : String(err);
+                failures.push(`${item.title}: ${message}`);
+            }
+        }
+    };
+
+    const workerCount = Math.min(concurrency, items.length);
+    await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+    return failures;
+};
 
 /**
  * Initialize an authenticated `Mwn` client with validated credentials.
@@ -41,39 +76,41 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
     };
 
     const savePages = async (items: Array<DeploySaveTask>): Promise<Array<string>> => {
-        if (items.length === 0) {
-            return [];
-        }
-        const { failures } = await bot.batchOperation(items, async ({ title, content, summary }) =>
-            bot.save(title, content, summary, { bot: true, tags: 'Bot' }),
+        const failures = await runBounded(
+            items,
+            DEFAULT_CONCURRENCY,
+            async ({ title, content, summary }) => {
+                await bot.save(title, content, summary, { bot: true, tags: 'Bot' });
+            },
         );
-        return Object.entries(failures).map(([item, err]) => `save ${item}: ${err.message}`);
+        return failures.map(msg => `save ${msg}`);
     };
 
     const deletePages = async (items: Array<DeployDeleteTask>): Promise<Array<string>> => {
-        if (items.length === 0) {
-            return [];
-        }
-        const { failures } = await bot.batchOperation(items, async ({ title, summary }) => {
-            try {
-                await bot.delete(title, summary, { tags: 'Bot' });
-            } catch (err) {
-                const code = (err as { code?: string }).code;
-                if (code === 'missingtitle') {
-                    consola.warn(`Page ${title} was already missing on wiki, skipping delete.`);
-                    return;
+        const failures = await runBounded(
+            items,
+            DEFAULT_CONCURRENCY,
+            async ({ title, summary }) => {
+                try {
+                    await bot.delete(title, summary, { tags: 'Bot' });
+                } catch (err) {
+                    const code = (err as { code?: string }).code;
+                    if (code === 'missingtitle') {
+                        consola.warn(`Page ${title} was already missing on wiki, skipping delete.`);
+                        return;
+                    }
+                    throw err;
                 }
-                throw err;
-            }
-        });
-        return Object.entries(failures).map(([item, err]) => `delete ${item}: ${err.message}`);
+            },
+        );
+        return failures.map(msg => `delete ${msg}`);
     };
 
-    const saveDeploymentState = async (state: ContentHashMap, summary: string): Promise<void> => {
-        const payload = JSON.stringify(
-            Object.fromEntries(Object.entries(state).map(([key, { hash }]) => [key, hash])),
-        );
-        await bot.save(MEDIAWIKI.deploymentState, payload, summary, {
+    const saveDeploymentState = async (
+        state: Record<string, string>,
+        summary: string,
+    ): Promise<void> => {
+        await bot.save(MEDIAWIKI.deploymentState, JSON.stringify(state), summary, {
             bot: true,
             tags: 'Bot',
         });

@@ -2,10 +2,10 @@ import 'dotenv/config';
 import { consola } from 'consola';
 import { ZodError } from 'zod';
 import { buildAll } from '../bundler';
-import { MEDIAWIKI } from '../config/constants';
+import { MEDIAWIKI, PROTECTED_PAGES } from '../config/constants';
 import { DeployEnvSchema, formatZodError } from '../config/schemas';
 import { createWikiClient } from './client';
-import { diffDeploy, hashPages, loadDistPages } from './diff';
+import { diffDeploy, hashPages, loadDistArtifacts } from './diff';
 import { createGitSummaryResolver } from './git';
 
 export interface DeployOptions {
@@ -30,17 +30,8 @@ const inferFallbackPaths = (title: string): Array<string> => {
 };
 
 export const deploy = async (options: DeployOptions = {}): Promise<void> => {
-    let pages: Record<string, string>;
-    let sourcePathsByTitle: Record<string, Array<string>> = {};
-
-    if (options.skipBuild) {
-        pages = await loadDistPages();
-    } else {
-        const buildResult = await buildAll();
-        pages = buildResult.pages;
-        sourcePathsByTitle = buildResult.sourcePathsByTitle;
-    }
-
+    const artifacts = options.skipBuild ? await loadDistArtifacts() : await buildAll();
+    const { pages, sourcePathsByTitle } = artifacts;
     const currentHashes = hashPages(pages);
 
     const envResult = DeployEnvSchema.safeParse({
@@ -63,9 +54,10 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
         throw new Error(`Missing or invalid deployment credentials: ${detail}`);
     }
 
+    const allowDelete = options.allowDelete ?? true;
     const client = await createWikiClient(envResult.data);
     const oldState = await client.fetchDeploymentState();
-    const { toUpdate, toDelete } = diffDeploy(oldState, currentHashes, options.allowDelete ?? true);
+    const { toUpdate, toDelete } = diffDeploy(oldState, currentHashes, allowDelete);
 
     if (toUpdate.length === 0 && toDelete.length === 0) {
         consola.info('No changes detected, skipping deployment.');
@@ -103,20 +95,34 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
         return;
     }
 
-    const [saveFailures, deleteFailures] = await Promise.all([
-        client.savePages(saveTasks),
-        client.deletePages(deleteTasks),
-    ]);
-
-    const allFailures = [...saveFailures, ...deleteFailures];
-    if (allFailures.length > 0) {
+    const saveFailures = await client.savePages(saveTasks);
+    if (saveFailures.length > 0) {
         throw new Error(
-            `Deployment completed with ${allFailures.length} failure(s):\n${allFailures.join('\n')}`,
+            `Deployment aborted after ${saveFailures.length} save failure(s) (no pages were deleted):\n${saveFailures.join('\n')}`,
         );
     }
 
+    const deleteFailures = await client.deletePages(deleteTasks);
+    if (deleteFailures.length > 0) {
+        throw new Error(
+            `Deployment completed with ${deleteFailures.length} delete failure(s):\n${deleteFailures.join('\n')}`,
+        );
+    }
+
+    const nextState: Record<string, string> = Object.fromEntries(
+        Object.entries(currentHashes).map(([key, { hash }]) => [key, hash]),
+    );
+
+    if (!allowDelete) {
+        for (const [title, hash] of Object.entries(oldState)) {
+            if (!(title in nextState) && !PROTECTED_PAGES.has(title)) {
+                nextState[title] = hash;
+            }
+        }
+    }
+
     const headSummary = await gitResolver.getHeadSummary();
-    await client.saveDeploymentState(currentHashes, headSummary);
+    await client.saveDeploymentState(nextState, headSummary);
     consola.success(
         `Deployed ${saveTasks.length} saved and ${deleteTasks.length} deleted pages successfully.`,
     );

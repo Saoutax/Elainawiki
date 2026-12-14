@@ -9,32 +9,59 @@ import { GadgetDefinitionSchema, GadgetListSchema, formatZodError } from '../con
 import type { GadgetList, GadgetSetting } from '../config/schemas';
 import { renderGadgetsDefinition } from './formatter';
 
+export interface ResolvedGadget extends GadgetSetting {
+    resolvedFiles: Array<{
+        srcFile: string;
+        outName: string;
+    }>;
+}
+
 export interface GadgetBuildPlan {
     definitionText: string;
-    enabledGadgets: Array<GadgetSetting>;
+    enabledGadgets: Array<ResolvedGadget>;
     totalCount: number;
 }
 
 /**
- * Verify that every file declared in `definition.yaml` has a corresponding source file.
+ * Resolve every file declared in `definition.yaml` to a unique existing source file.
  */
-const assertGadgetFilesExist = (name: string, dirPath: string, files: Array<string>): void => {
+const resolveGadgetSourceFiles = (
+    name: string,
+    dirPath: string,
+    files: Array<string>,
+): Array<{ srcFile: string; outName: string }> => {
+    const resolved: Array<{ srcFile: string; outName: string }> = [];
+
     for (const file of files) {
         const cleanName = file.replace(/^Gadget-/, '');
+        const outName = `Gadget-${cleanName.replace(/\.ts$/, '.js')}`;
+
         const candidates = cleanName.endsWith('.js')
             ? [`Gadget-${cleanName}`, `Gadget-${cleanName.replace(/\.js$/, '.ts')}`]
             : [`Gadget-${cleanName}`];
 
-        const found = candidates.some(candidate => existsSync(join(dirPath, candidate)));
-        if (!found) {
+        const existing = candidates.filter(candidate => existsSync(join(dirPath, candidate)));
+        if (existing.length === 0) {
             throw new Error(
                 `[Gadget:${name}] Missing source file for "${file}" (expected ${candidates.join(' or ')})`,
             );
         }
+        if (existing.length > 1) {
+            throw new Error(
+                `[Gadget:${name}] Conflicting source files for "${file}": ${existing.join(', ')}`,
+            );
+        }
+
+        resolved.push({
+            srcFile: join(dirPath, existing[0]!),
+            outName,
+        });
     }
+
+    return resolved;
 };
 
-const loadAllGadgets = async (): Promise<Array<GadgetSetting>> => {
+const loadAllGadgets = async (): Promise<Array<ResolvedGadget>> => {
     const entries = await readdir(PATHS.gadgets, { withFileTypes: true });
     const dirs = entries.filter(entry => entry.isDirectory());
 
@@ -47,11 +74,9 @@ const loadAllGadgets = async (): Promise<Array<GadgetSetting>> => {
                 const raw = load(await readFile(join(dirPath, 'definition.yaml'), 'utf8'));
                 const { enable, files, ...config } = GadgetDefinitionSchema.parse(raw);
 
-                if (enable) {
-                    assertGadgetFilesExist(name, dirPath, files);
-                }
+                const resolvedFiles = enable ? resolveGadgetSourceFiles(name, dirPath, files) : [];
 
-                return { name, dirPath, config, enable, files };
+                return { name, dirPath, config, enable, files, resolvedFiles };
             } catch (err) {
                 const detail =
                     err instanceof ZodError ? formatZodError(err) : (err as Error).message;
@@ -81,6 +106,11 @@ export const resolveGadgetBuildPlan = async (): Promise<GadgetBuildPlan> => {
 
     for (const section of list) {
         for (const name of section.gadgets) {
+            if (listedNames.has(name)) {
+                throw new Error(
+                    `[Gadgets-definition-list.yaml] Duplicate gadget "${name}" in section "${section.section}"`,
+                );
+            }
             listedNames.add(name);
             if (!byName.has(name)) {
                 throw new Error(
