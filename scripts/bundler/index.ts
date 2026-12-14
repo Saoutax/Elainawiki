@@ -1,5 +1,5 @@
-import { glob, mkdir, rename, rm, writeFile } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { glob, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import process from 'node:process';
 import { consola } from 'consola';
 import { MEDIAWIKI, PATHS } from '../config/constants';
@@ -122,7 +122,8 @@ export const buildAll = async (): Promise<BuildResult> => {
     const allTasks = [...gadgetTasks, ...globalTasks];
     assertNoDuplicateTasks(allTasks);
 
-    const stagingDir = resolve(`${PATHS.dist}.tmp-${process.pid}`);
+    const stagingName = `.tmp-${process.pid}`;
+    const stagingDir = join(PATHS.dist, stagingName);
     await rm(stagingDir, { recursive: true, force: true });
 
     try {
@@ -149,8 +150,18 @@ export const buildAll = async (): Promise<BuildResult> => {
             JSON.stringify({ sourcePathsByTitle }, null, 2),
         );
 
-        await rm(PATHS.dist, { recursive: true, force: true });
-        await rename(stagingDir, PATHS.dist);
+        const existingEntries = await readdir(PATHS.dist);
+        await Promise.all(
+            existingEntries
+                .filter(entry => entry !== stagingName)
+                .map(entry => rm(join(PATHS.dist, entry), { recursive: true, force: true })),
+        );
+
+        const stagedEntries = await readdir(stagingDir);
+        await Promise.all(
+            stagedEntries.map(entry => rename(join(stagingDir, entry), join(PATHS.dist, entry))),
+        );
+        await rm(stagingDir, { recursive: true, force: true });
 
         const elapsed = Math.round(performance.now() - start);
         consola.success(

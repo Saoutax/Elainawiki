@@ -54,7 +54,7 @@ export const loadDistArtifacts = async (): Promise<DistArtifacts> => {
 
     const filePaths: Array<string> = [];
     for await (const relPath of glob('**/*', { cwd: PATHS.dist })) {
-        if (relPath === 'manifest.json') {
+        if (relPath === 'manifest.json' || relPath.startsWith('.tmp-')) {
             continue;
         }
         const fullPath = join(PATHS.dist, relPath);
