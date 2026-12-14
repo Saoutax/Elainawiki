@@ -1,32 +1,31 @@
-import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
-import { formatCommitSummary, parseCoAuthors } from '../wiki/git';
+import { describe, expect, it } from 'vitest';
+import { formatCommitSummary, parseCoAuthors } from '../scripts/wiki/git';
 
-void describe('wiki/git', () => {
-    void it('extracts unique co-authors excluding primary author', () => {
+describe('wiki/git', () => {
+    it('extracts unique co-authors excluding primary author', () => {
         const raw =
             'Alice <alice@example.com>|Saoutax <saoutax@example.com>|Bob <bob@example.com>|Alice <alice@other.com>';
-        assert.deepEqual(parseCoAuthors(raw, 'Saoutax'), ['Alice', 'Bob']);
+        expect(parseCoAuthors(raw, 'Saoutax')).toEqual(['Alice', 'Bob']);
     });
 
-    void it('formats edit summary with and without co-authors', () => {
-        assert.equal(
+    it('formats edit summary with and without co-authors', () => {
+        expect(
             formatCommitSummary({
                 hash: 'abc123',
                 message: 'fix: popup',
                 author: 'Saoutax',
                 coAuthors: [],
             }),
-            'Git commit: [[git:commit/abc123|fix: popup]], authored by Saoutax',
-        );
+        ).toBe('Git commit: [[git:commit/abc123|fix: popup]], authored by Saoutax');
 
-        assert.equal(
+        expect(
             formatCommitSummary({
                 hash: 'abc123',
                 message: 'fix: popup',
                 author: 'Saoutax',
                 coAuthors: ['Alice', 'Bob'],
             }),
+        ).toBe(
             'Git commit: [[git:commit/abc123|fix: popup]], authored by Saoutax (co-authored by Alice, Bob)',
         );
     });

@@ -17,9 +17,9 @@ pnpm run deploy                # Build + deploy changed/deleted pages to wiki (r
 pnpm run deploy -- --dry-run   # Build + preview deployment plan without modifying the wiki
 pnpm run deploy -- --no-build  # Deploy existing dist/ without rebuilding
 pnpm run deploy -- --no-delete # Deploy without deleting removed/disabled pages on the wiki
-pnpm run test                  # Run unit tests in scripts/__tests__/ (node:test via tsx)
+pnpm run test                  # Run unit tests in tests/ (Vitest)
 pnpm run typecheck             # Run TypeScript type check (tsc --noEmit)
-pnpm run lint:dev              # Lint scripts/ with ESLint
+pnpm run lint:dev              # Lint scripts/ and tests/ with ESLint
 pnpm run fmt                   # Format repository with oxfmt
 ```
 

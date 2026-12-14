@@ -13,8 +13,8 @@
         "build": "tsx scripts/cli.ts build",
         "deploy": "tsx scripts/cli.ts deploy",
         "fmt": "oxfmt",
-        "lint:dev": "eslint scripts",
-        "test": "tsx --test scripts/__tests__/*.test.ts",
+        "lint:dev": "eslint scripts tests",
+        "test": "vitest run",
         "typecheck": "tsc --noEmit",
         "validate": "tsx scripts/cli.ts validate"
     },
@@ -43,7 +43,8 @@
         "globals": "^17.4.0",
         "oxfmt": "^0.46.0",
         "types-mediawiki": "^2.0.0",
-        "typescript-eslint": "^8.57.1"
+        "typescript-eslint": "^8.57.1",
+        "vitest": "^5.1.2"
     },
     "packageManager": "pnpm@10.33.0"
 }

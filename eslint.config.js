@@ -58,7 +58,7 @@ export default defineConfig([
 
     ...tseslint.configs.recommended,
     {
-        files: ['scripts/**/*.ts'],
+        files: ['scripts/**/*.ts', 'tests/**/*.ts'],
         plugins: {
             '@typescript-eslint': tseslint.plugin,
         },

@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
-import type { GadgetList, GadgetSetting } from '../config/schemas';
-import { formatDefinitionLine, renderGadgetsDefinition } from '../gadgets/formatter';
+import { describe, expect, it } from 'vitest';
+import type { GadgetList, GadgetSetting } from '../scripts/config/schemas';
+import { formatDefinitionLine, renderGadgetsDefinition } from '../scripts/gadgets/formatter';
 
 const makeGadget = (overrides: Partial<GadgetSetting> = {}): GadgetSetting => ({
     name: 'TestGadget',
@@ -19,16 +18,15 @@ const makeGadget = (overrides: Partial<GadgetSetting> = {}): GadgetSetting => ({
     ...overrides,
 });
 
-void describe('gadgets/formatter', () => {
-    void it('formats gadget definition line and strips Gadget- prefix', () => {
+describe('gadgets/formatter', () => {
+    it('formats gadget definition line and strips Gadget- prefix', () => {
         const line = formatDefinitionLine(makeGadget());
-        assert.equal(
-            line,
+        expect(line).toBe(
             '* TestGadget[ResourceLoader|default|type=general|rights=edit,rollback|dependencies=mediawiki.api]|TestGadget.js|TestGadget.css',
         );
     });
 
-    void it('renders sections and skips disabled gadgets', () => {
+    it('renders sections and skips disabled gadgets', () => {
         const enabled = makeGadget({ name: 'EnabledOne' });
         const disabled = makeGadget({ name: 'DisabledOne', enable: false });
         const byName = new Map([
@@ -38,9 +36,9 @@ void describe('gadgets/formatter', () => {
         const list: GadgetList = [{ section: 'User', gadgets: ['EnabledOne', 'DisabledOne'] }];
 
         const text = renderGadgetsDefinition(list, byName);
-        assert.match(text, /\{\{Gadgets-definition-top\}\}/);
-        assert.match(text, /== User ==/);
-        assert.match(text, /\* EnabledOne\[/);
-        assert.doesNotMatch(text, /DisabledOne/);
+        expect(text).toMatch(/\{\{Gadgets-definition-top\}\}/);
+        expect(text).toMatch(/== User ==/);
+        expect(text).toMatch(/\* EnabledOne\[/);
+        expect(text).not.toMatch(/DisabledOne/);
     });
 });

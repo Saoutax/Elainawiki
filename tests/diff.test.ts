@@ -1,10 +1,9 @@
-import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
-import { MEDIAWIKI } from '../config/constants';
-import { diffDeploy, hashPages, sha256 } from '../wiki/diff';
+import { describe, expect, it } from 'vitest';
+import { MEDIAWIKI } from '../scripts/config/constants';
+import { diffDeploy, hashPages, sha256 } from '../scripts/wiki/diff';
 
-void describe('wiki/diff', () => {
-    void it('detects created, updated, unchanged, and deleted pages', () => {
+describe('wiki/diff', () => {
+    it('detects created, updated, unchanged, and deleted pages', () => {
         const oldState: Record<string, string> = {
             'MediaWiki:Same.js': sha256('same'),
             'MediaWiki:Changed.js': sha256('old'),
@@ -20,20 +19,19 @@ void describe('wiki/diff', () => {
 
         const { toUpdate, toDelete } = diffDeploy(oldState, newHashes);
 
-        assert.deepEqual(toUpdate, [
+        expect(toUpdate).toEqual([
             { title: 'MediaWiki:Changed.js', content: 'new', action: 'update' },
             { title: 'MediaWiki:Added.js', content: 'fresh', action: 'create' },
         ]);
-        assert.deepEqual(toDelete, ['MediaWiki:Removed.js']);
+        expect(toDelete).toEqual(['MediaWiki:Removed.js']);
     });
 
-    void it('never deletes pages on initial empty state or when allowDelete is false', () => {
+    it('never deletes pages on initial empty state or when allowDelete is false', () => {
         const newHashes = hashPages({ 'MediaWiki:A.js': 'a' });
 
-        assert.deepEqual(diffDeploy({}, newHashes).toDelete, []);
-        assert.deepEqual(
+        expect(diffDeploy({}, newHashes).toDelete).toEqual([]);
+        expect(
             diffDeploy({ 'MediaWiki:Old.js': sha256('old') }, newHashes, false).toDelete,
-            [],
-        );
+        ).toEqual([]);
     });
 });
