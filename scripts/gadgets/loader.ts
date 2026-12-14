@@ -1,0 +1,104 @@
+import { existsSync } from 'node:fs';
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { consola } from 'consola';
+import { load } from 'js-yaml';
+import { ZodError } from 'zod';
+import { PATHS } from '../config/constants';
+import { GadgetDefinitionSchema, GadgetListSchema, formatZodError } from '../config/schemas';
+import type { GadgetList, GadgetSetting } from '../config/schemas';
+import { renderGadgetsDefinition } from './formatter';
+
+export interface GadgetBuildPlan {
+    definitionText: string;
+    enabledGadgets: Array<GadgetSetting>;
+    totalCount: number;
+}
+
+/**
+ * Verify that every file declared in `definition.yaml` has a corresponding source file.
+ */
+const assertGadgetFilesExist = (name: string, dirPath: string, files: Array<string>): void => {
+    for (const file of files) {
+        const cleanName = file.replace(/^Gadget-/, '');
+        const candidates = cleanName.endsWith('.js')
+            ? [`Gadget-${cleanName}`, `Gadget-${cleanName.replace(/\.js$/, '.ts')}`]
+            : [`Gadget-${cleanName}`];
+
+        const found = candidates.some(candidate => existsSync(join(dirPath, candidate)));
+        if (!found) {
+            throw new Error(
+                `[Gadget:${name}] Missing source file for "${file}" (expected ${candidates.join(' or ')})`,
+            );
+        }
+    }
+};
+
+const loadAllGadgets = async (): Promise<Array<GadgetSetting>> => {
+    const entries = await readdir(PATHS.gadgets, { withFileTypes: true });
+    const dirs = entries.filter(entry => entry.isDirectory());
+
+    return Promise.all(
+        dirs.map(async dir => {
+            const { name } = dir;
+            const dirPath = join(PATHS.gadgets, name);
+
+            try {
+                const raw = load(await readFile(join(dirPath, 'definition.yaml'), 'utf8'));
+                const { enable, files, ...config } = GadgetDefinitionSchema.parse(raw);
+
+                if (enable) {
+                    assertGadgetFilesExist(name, dirPath, files);
+                }
+
+                return { name, dirPath, config, enable, files };
+            } catch (err) {
+                const detail =
+                    err instanceof ZodError ? formatZodError(err) : (err as Error).message;
+                throw new Error(`[Gadget:${name}] Invalid definition: ${detail}`, { cause: err });
+            }
+        }),
+    );
+};
+
+const loadGadgetList = async (): Promise<GadgetList> => {
+    const listPath = join(PATHS.gadgets, 'Gadgets-definition-list.yaml');
+    try {
+        return GadgetListSchema.parse(load(await readFile(listPath, 'utf8')));
+    } catch (err) {
+        const detail = err instanceof ZodError ? formatZodError(err) : (err as Error).message;
+        throw new Error(`[Gadgets-definition-list.yaml] Invalid list: ${detail}`, { cause: err });
+    }
+};
+
+/**
+ * Load, validate, and cross-check all gadget definitions and section listings.
+ */
+export const resolveGadgetBuildPlan = async (): Promise<GadgetBuildPlan> => {
+    const [definitions, list] = await Promise.all([loadAllGadgets(), loadGadgetList()]);
+    const byName = new Map(definitions.map(def => [def.name, def]));
+    const listedNames: Set<string> = new Set();
+
+    for (const section of list) {
+        for (const name of section.gadgets) {
+            listedNames.add(name);
+            if (!byName.has(name)) {
+                throw new Error(
+                    `[Gadgets-definition-list.yaml] Gadget "${name}" does not exist in src/gadgets/`,
+                );
+            }
+        }
+    }
+
+    for (const def of definitions) {
+        if (!listedNames.has(def.name)) {
+            consola.warn(`Gadget "${def.name}" is not listed in Gadgets-definition-list.yaml`);
+        }
+    }
+
+    return {
+        definitionText: renderGadgetsDefinition(list, byName),
+        enabledGadgets: definitions.filter(def => def.enable),
+        totalCount: definitions.length,
+    };
+};

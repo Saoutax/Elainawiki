@@ -28,4 +28,4 @@ jobs:
             - name: Install dependencies
               run: pnpm install --frozen-lockfile
             - name: Run Deploy Script
-              run: pnpm run deploy --message="$COMMIT_MESSAGE" --id="$COMMIT_ID" --author="$COMMIT_AUTHOR"
+              run: pnpm run deploy -- --message="$COMMIT_MESSAGE" --id="$COMMIT_ID" --author="$COMMIT_AUTHOR"
