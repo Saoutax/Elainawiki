@@ -1,7 +1,6 @@
 // <pre>
-'use strict';
 $(() => {
-    const wgUserGroups = mw.config.get('wgUserGroups', []);
+    const wgUserGroups = mw.config.get('wgUserGroups') ?? [];
     if (!wgUserGroups.includes('sysop')) {
         return;
     }
@@ -9,7 +8,7 @@ $(() => {
         wgRollbacking: false,
         wgRollbackTool: 'inited',
     });
-    const possibleError = {
+    const possibleError: Record<string, string> = {
         alreadyrolled: wgULS('已被回退', '已被還原'),
         onlyauthor: wgULS(
             '该页面只有一位编辑者参与编辑，无法回退',
@@ -23,18 +22,18 @@ $(() => {
         notoken: wgULS('参数"token"必须被设置', '參數"token"必須被設置'),
         nouser: wgULS('参数"user"必须被设置', '參數"user"必須被設置'),
     };
-    const loop = (_, ele) => {
+    const loop = (_: unknown, ele: HTMLElement): void => {
         const self = $(ele);
         if (self.data('href')) {
             return;
         }
-        self.data('href', self.attr('href'))
+        self.data('href', self.attr('href') ?? '')
             .removeAttr('href') // 取消拖动链接回退
             .attr('title', `${ele.title}（启用自定义摘要）`)
             .css('cursor', 'pointer')
             .append('<sup>+</sup>')
             .find('sup')
-            .on('click', e => e.stopPropagation());
+            .on('click', (e: JQuery.ClickEvent) => e.stopPropagation());
         if ($('.ns-special')[0] && self.text().includes('10')) {
             self.parent()
                 .text(wgULS('[超过10次的编辑]', '[超過10次的編輯]'))
@@ -44,7 +43,7 @@ $(() => {
         ele.onmouseout = $.noop;
         ele.onmousedown = $.noop;
     };
-    const exit = () => {
+    const exit = (): void => {
         const rbcount = $('#rbcount');
         let count = 3;
         setInterval(() => {
@@ -59,6 +58,7 @@ $(() => {
     $(document.body).on('click', async event => {
         const target = event.target;
         if (
+            !(target instanceof HTMLElement) ||
             !$(target).is('.mw-rollback-link a') ||
             $(target).closest('.jquery-confirmable-button-no')[0]
         ) {
@@ -84,7 +84,11 @@ $(() => {
             },
         );
         if (rollbackSummary !== null) {
-            const url = new URL(self.data('href'), location.origin);
+            const href = self.data('href');
+            if (typeof href !== 'string') {
+                return false;
+            }
+            const url = new URL(href, location.origin);
             self.replaceWith(
                 `<span id="rbing"><img src="https://static.wikitide.net/elainawiki/4/42/Loading.gif" style="height: 1em; margin-top: -.25em;">${wgULS('正在回退中', '正在還原')}……</span>`,
             );
@@ -96,22 +100,22 @@ $(() => {
             mw.config.set('wgRollbacking', true);
             const summary = rollbackSummary ? `${rollbackSummary} // Rollback` : '// Rollback';
             if (url.searchParams.has('from')) {
-                const getPageTitle = u => {
+                const getPageTitle = (u: URL): string | null => {
                     const titleParam = u.searchParams.get('title');
                     if (titleParam) {
                         return titleParam;
                     }
                     const match = decodeURIComponent(u.pathname).match(/^\/wiki\/(.+)$/);
-                    return match ? match[1] : null;
+                    return match?.[1] ?? null;
                 };
                 try {
                     await api.post({
                         action: 'rollback',
-                        assertuser: mw.config.get('wgUserName'),
-                        title: getPageTitle(url),
-                        user: url.searchParams.get('from'),
+                        assertuser: mw.config.get('wgUserName') ?? undefined,
+                        title: getPageTitle(url) ?? undefined,
+                        user: url.searchParams.get('from') ?? undefined,
                         summary,
-                        token: url.searchParams.get('token'),
+                        token: url.searchParams.get('token') ?? undefined,
                         format: 'json',
                     });
                     rbing
@@ -120,13 +124,14 @@ $(() => {
                             `成功！${wgULS('将在', '將在')}<span id="rbcount">3</span>秒${wgULS('内刷新', '內重新整理')}`,
                         );
                 } catch (e) {
-                    let errorText;
+                    let errorText: string;
                     if (e instanceof Error) {
-                        errorText = `${e} ${e.stack.split('\n')[1].trim()}`;
+                        const stackLine = e.stack?.split('\n')[1]?.trim() ?? '';
+                        errorText = `${e} ${stackLine}`.trim();
                     } else if ($.isPlainObject(e)) {
                         errorText = JSON.stringify(e);
                     } else if (typeof e === 'string' && Reflect.has(possibleError, e)) {
-                        errorText = possibleError[e];
+                        errorText = possibleError[e] ?? e;
                     } else {
                         errorText = `${e}`;
                     }
@@ -151,7 +156,7 @@ $(() => {
         const observer = new MutationObserver(mutations => {
             mutations.forEach(mutation => {
                 mutation.addedNodes.forEach(node => {
-                    if (node.nodeType !== 1) {
+                    if (!(node instanceof HTMLElement)) {
                         return;
                     }
                     const $rollbackLinks = $(node)

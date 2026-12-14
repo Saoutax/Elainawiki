@@ -1,6 +1,32 @@
-'use strict';
-window.wgUXS = (wg, hans, hant, cn, tw, hk, sg, zh, mo, my) => {
-    const ret = {
+declare global {
+    interface Window {
+        wgUXS: typeof wgUXS;
+        wgULS: typeof wgULS;
+        wgUVS: typeof wgUVS;
+        libPrefixNumber: typeof libPrefixNumber;
+        libGetPageNames: typeof libGetPageNames;
+        wgGetEditRequestPreload: typeof wgGetEditRequestPreload;
+        addPortletLink?: typeof mw.util.addPortletLink;
+        getURLParamValue?: typeof mw.util.getParamValue;
+        hasClass?: (element: JQuery.Selector | HTMLElement | JQuery, className: string) => boolean;
+        importScriptCallback?: (page: string, ready?: () => void) => Promise<void>;
+        importScriptURICallback?: (page: string, ready?: () => void) => Promise<void>;
+    }
+}
+
+window.wgUXS = <T = string>(
+    wg: string,
+    hans: T,
+    hant?: T,
+    cn?: T,
+    tw?: T,
+    hk?: T,
+    sg?: T,
+    zh?: T,
+    mo?: T,
+    my?: T,
+): T => {
+    const ret: Record<string, T | undefined> = {
         zh: zh || hans || hant || cn || tw || hk || sg || mo || my,
         'zh-hans': hans || cn || sg || my,
         'zh-hant': hant || tw || hk || mo,
@@ -10,55 +36,74 @@ window.wgUXS = (wg, hans, hant, cn, tw, hk, sg, zh, mo, my) => {
         'zh-hk': hk || hant || mo || tw,
         'zh-mo': mo || hant || hk || tw,
     };
-    return ret[wg] || zh || hans || hant || cn || tw || hk || sg || mo || my; // 保證每一語言有值
+    return (ret[wg] || zh || hans || hant || cn || tw || hk || sg || mo || my) as T; // 保證每一語言有值
 };
 
-window.wgULS = (hans, hant, cn, tw, hk, sg, zh, mo, my) =>
-    window.wgUXS(mw.config.get('wgUserLanguage'), hans, hant, cn, tw, hk, sg, zh, mo, my);
+window.wgULS = <T = string>(
+    hans: T,
+    hant?: T,
+    cn?: T,
+    tw?: T,
+    hk?: T,
+    sg?: T,
+    zh?: T,
+    mo?: T,
+    my?: T,
+): T => window.wgUXS(mw.config.get('wgUserLanguage'), hans, hant, cn, tw, hk, sg, zh, mo, my);
 
-window.wgUVS = (hans, hant, cn, tw, hk, sg, zh, mo, my) =>
-    window.wgUXS(mw.config.get('wgUserVariant'), hans, hant, cn, tw, hk, sg, zh, mo, my);
+window.wgUVS = <T = string>(
+    hans: T,
+    hant?: T,
+    cn?: T,
+    tw?: T,
+    hk?: T,
+    sg?: T,
+    zh?: T,
+    mo?: T,
+    my?: T,
+): T => window.wgUXS(mw.config.get('wgUserVariant') ?? '', hans, hant, cn, tw, hk, sg, zh, mo, my);
 
 /**
  * Map addPortletLink to mw.util
  *
- * @deprecated: Use mw.util.addPortletLink instead.
+ * @deprecated Use mw.util.addPortletLink instead.
  */
 mw.log.deprecate(
     window,
     'addPortletLink',
-    (...args) => mw.util.addPortletLink.bind(mw.util)(...args),
+    (...args: Parameters<typeof mw.util.addPortletLink>) => mw.util.addPortletLink(...args),
     'Use mw.util.addPortletLink() instead',
 );
 
 /**
  * Extract a URL parameter from the current URL
  *
- * @deprecated: Use mw.util.getParamValue with proper escaping
+ * @deprecated Use mw.util.getParamValue with proper escaping
  */
 mw.log.deprecate(
     window,
     'getURLParamValue',
-    (...args) => mw.util.getParamValue.bind(mw.util)(...args),
+    (...args: Parameters<typeof mw.util.getParamValue>) => mw.util.getParamValue(...args),
     'Use mw.util.getParamValue() instead',
 );
 
 /**
  * Test if an element has a certain class
  *
- * @deprecated:  Use $(element).hasClass() instead.
+ * @deprecated Use $(element).hasClass() instead.
  */
 mw.log.deprecate(
     window,
     'hasClass',
-    (element, className) => $(element).hasClass(className),
+    (element: JQuery.Selector | HTMLElement | JQuery, className: string) =>
+        $(element as HTMLElement).hasClass(className),
     'Use jQuery#hasClass instead',
 );
 
 mw.log.deprecate(
     window,
     'importScriptCallback',
-    (page, ready) =>
+    (page: string, ready?: () => void) =>
         libCachedCode
             .injectCachedCode(
                 `${mw.config.get('wgServer')}${mw.config.get('wgScript')}?title=${mw.util.wikiUrlencode(page)}&action=raw&ctype=text/javascript`,
@@ -71,23 +116,28 @@ mw.log.deprecate(
 mw.log.deprecate(
     window,
     'importScriptURICallback',
-    (page, ready) => libCachedCode.injectCachedCode(page, 'script').then(ready),
+    (page: string, ready?: () => void) =>
+        libCachedCode.injectCachedCode(page, 'script').then(ready),
     'Use `await libCachedCode.injectCachedCode(page, "script")` instead',
 );
 
-window.libPrefixNumber = (num, length = 2) => `${num}`.padStart(length, '0');
+window.libPrefixNumber = (num: number | string, length = 2): string =>
+    `${num}`.padStart(length, '0');
 
 const { wgNamespaceNumber, wgNamespaceIds } = mw.config.get([
     'wgNamespaceNumber',
     'wgNamespaceIds',
-]);
+]) as {
+    wgNamespaceNumber: number;
+    wgNamespaceIds: Record<string, number>;
+};
 
-window.libGetPageNames = () => {
-    const result = {
+window.libGetPageNames = (): LibPageNames => {
+    const result: LibPageNames = {
         talkPage: false,
         basePageName: false,
     };
-    const ns = [];
+    const ns: Array<string> = [];
     const talkNamespaceNumber =
         wgNamespaceNumber < 0 || wgNamespaceNumber % 2 === 1 ? NaN : wgNamespaceNumber + 1;
     let talkns = '';
@@ -122,7 +172,7 @@ window.libGetPageNames = () => {
 window.wgGetEditRequestPreload = (
     pageName = mw.config.get('wgPageName'),
     basePageName = window.libGetPageNames().basePageName,
-) =>
+): string =>
     basePageName !== false && /^MediaWiki:Conversiontable\/zh-[a-z]+$/.test(pageName)
         ? `Template:编辑请求/${basePageName}`
         : 'Template:编辑请求/comment';

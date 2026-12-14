@@ -1,3 +1,61 @@
+declare global {
+    interface Window {
+        lr_aivc?: Partial<AivcConfig>;
+        InPageEdit?: {
+            quickDiff?: (options: {
+                fromtitle: string;
+                totext: string;
+                pageName: string;
+                isPreview: boolean;
+            }) => void;
+        };
+        OpenCC?: OpenCCNamespace;
+    }
+}
+
+interface OpenCCNamespace {
+    Converter: (options: { from: string; to: string }) => (text: string) => string;
+}
+
+declare const OpenCC: OpenCCNamespace;
+
+interface AivcConfig {
+    main: Array<string>;
+    dependent: Record<string, string>;
+    noteTA: Record<string, string>;
+    autoPopulate: boolean;
+    useOpenCC: boolean;
+    manualAction: Record<string, ((text: string) => string) | undefined>;
+    watchlist: string;
+    noteTAStr?: string;
+    dependentInv?: Record<string, Array<string>>;
+}
+
+interface AivcDialogData {
+    config: AivcConfig;
+    prepopContent: string;
+}
+
+interface AivcDialogConfig extends OO.ui.ProcessDialog.ConfigOptions {
+    data: AivcDialogData;
+}
+
+interface ParseWikitextResponse {
+    parse: {
+        wikitext: {
+            '*': string;
+        };
+    };
+}
+
+interface ParseTextResponse {
+    parse: {
+        text: {
+            '*': string;
+        };
+    };
+}
+
 // WARNING: This script would break if source wikitext contains <pre> tags, won't fix.
 $(() =>
     (async () => {
@@ -5,12 +63,16 @@ $(() =>
             'wgPageName',
             'wgUserName',
             'wgArticleId',
-        ]);
+        ]) as {
+            wgPageName: string;
+            wgUserName: string | null;
+            wgArticleId: number;
+        };
 
         const basepage = wgPageName.replace(/\/.*?$/, '');
         const api = new mw.Api();
 
-        const lrAivc = {
+        const lrAivc: AivcConfig = {
             main: ['zh-cn', 'zh-tw', 'zh-hk'],
             dependent: {
                 '(main)': 'zh-cn',
@@ -31,24 +93,25 @@ $(() =>
         let prepopContent = '';
         if (lrAivc.autoPopulate) {
             try {
-                const result = await api.get({
+                const result = (await api.get({
                     action: 'parse',
-                    assertuser: wgUserName,
+                    assertuser: wgUserName ?? undefined,
                     pageid: wgArticleId,
                     prop: 'wikitext',
-                });
+                })) as ParseWikitextResponse;
                 prepopContent = result.parse.wikitext['*'];
             } catch {
                 /* silent */
             }
         }
 
-        const toParams = obj =>
+        const toParams = (obj: Record<string, string>): string =>
             Object.entries(obj)
                 .map(([k, v]) => `${k}=${v}`)
                 .join('|');
 
-        const variantPage = variant => (variant === '(main)' ? basepage : `${basepage}/${variant}`);
+        const variantPage = (variant: string): string =>
+            variant === '(main)' ? basepage : `${basepage}/${variant}`;
 
         const REGEXP = {
             lcMarker: /-{([\s\S]*?)}-/g,
@@ -61,36 +124,43 @@ $(() =>
             noOCC: /<!--noOCC-->([\s\S]*?)<!--\/noOCC-->/gi,
         };
 
-        const escapeWikitext = original => {
-            const nowikis = [];
-            const mappings = [];
-            const push = val => mappings.push(val) - 1;
+        const escapeWikitext = (
+            original: string,
+        ): { replaced: string; mappings: Array<string> } => {
+            const nowikis: Array<string> = [];
+            const mappings: Array<string> = [];
+            const push = (val: string): number => mappings.push(val) - 1;
 
             let t = original;
 
             // Preserve LC markers (including those within nowiki)
-            t = t.replace(REGEXP.lcMarker, (_, c) => `-\\{${c}}\\-`);
+            t = t.replace(REGEXP.lcMarker, (_, c: string) => `-\\{${c}}\\-`);
 
             // Strip nowiki temporarily
-            t = t.replace(REGEXP.nowiki, (_, c) => `<nowiki>${nowikis.push(c) - 1}</nowiki>`);
+            t = t.replace(
+                REGEXP.nowiki,
+                (_, c: string) => `<nowiki>${nowikis.push(c) - 1}</nowiki>`,
+            );
 
             // Replace link targets / anchors with IDs
-            t = t.replace(REGEXP.link, (match, target, anchor, text) =>
-                anchor || text
-                    ? `[[${text ? push(target) : target}${anchor ? `#${push(anchor)}` : ''}${text ?? ''}]]`
-                    : match,
+            t = t.replace(
+                REGEXP.link,
+                (match, target: string, anchor: string | undefined, text: string | undefined) =>
+                    anchor || text
+                        ? `[[${text ? push(target) : target}${anchor ? `#${push(anchor)}` : ''}${text ?? ''}]]`
+                        : match,
             );
 
             // Replace external link targets with IDs
             t = t.replace(
                 REGEXP.extLink,
-                (_, before, target, text, after) =>
+                (_, before: string, target: string, text: string | undefined, after: string) =>
                     `${before}[${push(target)}${text ?? ''}]${after}`,
             );
 
             // Replace template names and named-parameter keys with IDs
-            t = t.replace(REGEXP.template, (_, params) => {
-                const [name, ...parts] = params.split('|');
+            t = t.replace(REGEXP.template, (_, params: string) => {
+                const [name = '', ...parts] = params.split('|');
                 push(name);
                 const restored = parts.reduce(
                     (acc, param) => {
@@ -105,67 +175,81 @@ $(() =>
             });
 
             // Replace LC markers with IDs
-            t = t.replace(REGEXP.lcMarkerEsc, (_, c) => `-\\{${push(c ?? '')}}\\-`);
+            t = t.replace(
+                REGEXP.lcMarkerEsc,
+                (_, c: string | undefined) => `-\\{${push(c ?? '')}}\\-`,
+            );
 
             // Replace HTML entities with IDs
-            t = t.replace(REGEXP.htmlEntity, (_, e) => `&${push(e)};`);
+            t = t.replace(REGEXP.htmlEntity, (_, e: string) => `&${push(e)};`);
 
             // Restore nowiki
             t = t.replace(
                 REGEXP.nowiki,
-                (_, i) => `<nowiki><nowiki>${nowikis[i]}</nowiki></nowiki>`,
+                (_, i: string) => `<nowiki><nowiki>${nowikis[Number(i)] ?? ''}</nowiki></nowiki>`,
             );
 
             return { replaced: t, mappings };
         };
 
-        const restoreWikitext = (original, mappings) => {
-            const nowikis = [];
+        const restoreWikitext = (original: string, mappings: Array<string>): string => {
+            const nowikis: Array<string> = [];
             let t = original;
 
             // Strip nowiki temporarily
-            t = t.replace(REGEXP.nowiki, (_, c) => `<nowiki>${nowikis.push(c) - 1}</nowiki>`);
+            t = t.replace(
+                REGEXP.nowiki,
+                (_, c: string) => `<nowiki>${nowikis.push(c) - 1}</nowiki>`,
+            );
 
             // Restore HTML entities
-            t = t.replace(REGEXP.htmlEntity, (_, i) => `&${mappings[i]};`);
+            t = t.replace(REGEXP.htmlEntity, (_, i: string) => `&${mappings[Number(i)] ?? i};`);
 
             // Restore template names and named-parameter keys
-            t = t.replace(REGEXP.template, (_, params) => {
-                const [nameIdx, ...parts] = params.split('|');
-                const restored = parts.reduce((acc, param) => {
-                    const eqIdx = param.indexOf('=');
-                    return eqIdx === -1
-                        ? `${acc}|${param}`
-                        : `${acc}|${mappings[param.slice(0, eqIdx)]}=${param.slice(eqIdx + 1)}`;
-                }, `{{${mappings[nameIdx]}`);
+            t = t.replace(REGEXP.template, (_, params: string) => {
+                const [nameIdx = '', ...parts] = params.split('|');
+                const restored = parts.reduce(
+                    (acc, param) => {
+                        const eqIdx = param.indexOf('=');
+                        return eqIdx === -1
+                            ? `${acc}|${param}`
+                            : `${acc}|${mappings[Number(param.slice(0, eqIdx))] ?? ''}=${param.slice(eqIdx + 1)}`;
+                    },
+                    `{{${mappings[Number(nameIdx)] ?? ''}`,
+                );
                 return `${restored}}}`;
             });
 
             // Restore external link targets
             t = t.replace(
                 REGEXP.extLink,
-                (_, before, target, text, after) =>
-                    `${before}[${mappings[target]}${text ?? ''}]${after}`,
+                (_, before: string, target: string, text: string | undefined, after: string) =>
+                    `${before}[${mappings[Number(target)] ?? target}${text ?? ''}]${after}`,
             );
 
             // Restore link targets
-            t = t.replace(REGEXP.link, (match, target, anchor, text) =>
-                anchor || text
-                    ? `[[${text ? mappings[target] : target}${mappings[anchor] ? `#${mappings[anchor]}` : ''}${text ?? ''}]]`
-                    : match,
+            t = t.replace(
+                REGEXP.link,
+                (match, target: string, anchor: string | undefined, text: string | undefined) =>
+                    anchor || text
+                        ? `[[${text ? (mappings[Number(target)] ?? target) : target}${anchor && mappings[Number(anchor)] ? `#${mappings[Number(anchor)]}` : ''}${text ?? ''}]]`
+                        : match,
             );
 
             // Restore nowiki
-            t = t.replace(REGEXP.nowiki, (_, i) => `<nowiki>${nowikis[i]}</nowiki>`);
+            t = t.replace(
+                REGEXP.nowiki,
+                (_, i: string) => `<nowiki>${nowikis[Number(i)] ?? ''}</nowiki>`,
+            );
 
             // Restore LC markers
-            t = t.replace(REGEXP.lcMarkerEsc, (_, i) => `-{${mappings[i] ?? i}}-`);
+            t = t.replace(REGEXP.lcMarkerEsc, (_, i: string) => `-{${mappings[Number(i)] ?? i}}-`);
 
             return t;
         };
 
         class AIVCWindow extends OO.ui.ProcessDialog {
-            static static = {
+            static override static = {
                 ...OO.ui.ProcessDialog.static,
                 tagName: 'div',
                 name: 'lr-aivc',
@@ -175,36 +259,50 @@ $(() =>
                         action: 'cancel',
                         label: '取消',
                         flags: ['safe', 'close', 'destructive'],
-                        modes: 'config',
+                        modes: ['config'],
                     },
                     {
                         action: 'continue',
                         label: wgULS('继续', '繼續'),
                         flags: ['primary', 'progressive'],
-                        modes: 'config',
+                        modes: ['config'],
                     },
                     {
                         action: 'back',
                         label: '返回',
                         flags: ['safe', 'back'],
-                        modes: 'confirm',
+                        modes: ['confirm'],
                     },
                     {
                         action: 'submit',
                         label: wgULS('确认', '確認'),
                         flags: ['primary', 'progressive'],
-                        modes: 'confirm',
+                        modes: ['confirm'],
                     },
                 ],
             };
 
-            constructor({ data, ...config }) {
-                super({ data, ...config });
+            declare $body: JQuery;
+            declare actions: OO.ui.ActionSet;
+            private config: AivcConfig;
+            private prepopContent: string;
+            private configPanel!: OO.ui.PanelLayout;
+            private confirmPanel!: OO.ui.PanelLayout;
+            private ogText!: OO.ui.MultilineTextInputWidget;
+            private mainVariants!: OO.ui.TextInputWidget;
+            private depVariants!: OO.ui.TextInputWidget;
+            private noteTAParams!: OO.ui.TextInputWidget;
+            private occCheckbox!: OO.ui.CheckboxInputWidget;
+            private stackLayout!: OO.ui.StackLayout;
+            private textInputs: Record<string, OO.ui.MultilineTextInputWidget> = {};
+
+            constructor({ data, ...config }: AivcDialogConfig) {
+                super({ data, ...config } as OO.ui.ProcessDialog.ConfigOptions);
                 this.config = data.config;
                 this.prepopContent = data.prepopContent;
             }
 
-            initialize() {
+            override initialize(): this {
                 super.initialize();
 
                 this.configPanel = this.#makePanel();
@@ -241,43 +339,52 @@ $(() =>
                     items: [this.configPanel, this.confirmPanel],
                 });
 
-                this.ogText.connect(this, { resize: 'updateSize' });
+                this.ogText.connect(this, { resize: () => this.updateSize() });
                 this.$body.append(this.stackLayout.$element);
+                return this;
             }
 
-            #makePanel() {
+            #makePanel(): OO.ui.PanelLayout {
                 return new OO.ui.PanelLayout({ scrollable: false, expanded: false, padded: true });
             }
 
-            #field(widget, label, align) {
+            #field(
+                widget: OO.ui.Widget,
+                label: string,
+                align: 'left' | 'right' | 'top' | 'inline',
+            ): JQuery {
                 return new OO.ui.FieldLayout(widget, { label, align }).$element;
             }
 
-            #switchTo(mode, panel) {
+            #switchTo(mode: string, panel: OO.ui.PanelLayout): void {
                 this.actions.setMode(mode);
                 this.stackLayout.setItem(panel);
                 this.updateSize();
             }
 
-            getBodyHeight() {
-                return this.stackLayout.getCurrentItem().$element.outerHeight(true);
+            override getBodyHeight(): number {
+                return (
+                    (this.stackLayout.getCurrentItem()?.$element.outerHeight(true) as number) ?? 0
+                );
             }
 
-            getSetupProcess(data) {
+            override getSetupProcess(data?: unknown): OO.ui.Process {
                 return super.getSetupProcess(data).next(() => {
                     this.#switchTo('config', this.configPanel);
                 }, this);
             }
 
-            getReadyProcess(data) {
+            override getReadyProcess(data?: unknown): OO.ui.Process {
                 return super.getReadyProcess(data).next(() => {
                     this.ogText.focus();
                 }, this);
             }
 
-            getActionProcess(action) {
-                const handlers = {
-                    cancel: () => this.close({ action }),
+            override getActionProcess(action: string): OO.ui.Process {
+                const handlers: Record<string, (() => Promise<void> | void) | undefined> = {
+                    cancel: () => {
+                        this.close({ action });
+                    },
 
                     continue: async () => {
                         this.#applyConfigFromUI();
@@ -327,12 +434,12 @@ $(() =>
                             console.error('[VariantConverter] Error:', e);
                             throw new OO.ui.Error(String(e));
                         }
-                    })(),
+                    })() as unknown as JQuery.Promise<void>,
                     this,
                 );
             }
 
-            #applyConfigFromUI() {
+            #applyConfigFromUI(): void {
                 Object.assign(this.config, {
                     main: this.mainVariants.getValue().split(';'),
                     dependent: Object.fromEntries(
@@ -347,13 +454,20 @@ $(() =>
                 });
             }
 
-            #buildDependentInv() {
+            #buildDependentInv(): void {
+                const dependentInv: Record<string, Array<string>> = {};
+                this.config.dependentInv = dependentInv;
+
                 for (const v of this.config.main) {
-                    this.config.dependentInv[v] = [v];
+                    dependentInv[v] = [v];
                 }
                 try {
                     for (const [k, v] of Object.entries(this.config.dependent)) {
-                        this.config.dependentInv[v].push(k);
+                        const target = dependentInv[v];
+                        if (!target) {
+                            throw new Error(`Unknown dependent target: ${v}`);
+                        }
+                        target.push(k);
                     }
                 } catch {
                     console.error(
@@ -366,18 +480,20 @@ $(() =>
                 }
             }
 
-            #addVariant(variant, text) {
+            #addVariant(variant: string, text: string): void {
                 const input = new OO.ui.MultilineTextInputWidget({ value: text, autosize: true });
                 this.textInputs[variant] = input;
-                input.connect(this, { resize: 'updateSize' });
+                input.connect(this, { resize: () => this.updateSize() });
                 this.confirmPanel.$element.append(this.#field(input, variant, 'top'));
 
-                if (window?.InPageEdit?.quickDiff) {
-                    const buttons = this.config.dependentInv[variant].map(v =>
+                const quickDiff = window.InPageEdit?.quickDiff;
+                if (quickDiff) {
+                    const invList = this.config.dependentInv?.[variant] ?? [];
+                    const buttons = invList.map(v =>
                         new OO.ui.ButtonWidget({
                             label: `${wgULS('对比', '對比')}${v === '(main)' ? wgULS('主页面', '主頁面') : v}`,
                         }).on('click', () =>
-                            window.InPageEdit.quickDiff({
+                            quickDiff({
                                 fromtitle: variantPage(v),
                                 totext: input.getValue(),
                                 pageName: variantPage(v),
@@ -395,7 +511,7 @@ $(() =>
                 }
             }
 
-            async #getVariants(original) {
+            async #getVariants(original: string): Promise<void> {
                 this.confirmPanel.$element.append(
                     `<p>${wgULS('请确认以下转换是否正确', '請確認以下轉換是否正確')}：</p>`,
                 );
@@ -413,17 +529,17 @@ $(() =>
                     this.config.main
                         .filter(v => v !== '(main)')
                         .map(async variant => {
-                            const wikitext = `{{NoteTA|${this.config.noteTAStr}}}<pre id="converted">-{}-${replaced}</pre>`;
-                            const result = await api.post({
+                            const wikitext = `{{NoteTA|${this.config.noteTAStr ?? ''}}}<pre id="converted">-{}-${replaced}</pre>`;
+                            const result = (await api.post({
                                 action: 'parse',
-                                assertuser: wgUserName,
+                                assertuser: wgUserName ?? undefined,
                                 text: wikitext,
                                 contentmodel: 'wikitext',
                                 prop: 'text',
                                 uselang: variant,
                                 disablelimitreport: true,
                                 pst: true,
-                            });
+                            })) as ParseTextResponse;
 
                             const parsed = $($.parseHTML(result.parse.text['*']));
                             let converted = parsed.find('#converted').text();
@@ -439,11 +555,11 @@ $(() =>
                 );
             }
 
-            #applyOpenCC(text, variant) {
-                const occMappings = [];
+            #applyOpenCC(text: string, variant: string): string {
+                const occMappings: Array<string> = [];
                 let t = text.replace(
                     REGEXP.noOCC,
-                    (_, c) => `<!--noOCC-->${occMappings.push(c) - 1}<!--/noOCC-->`,
+                    (_, c: string) => `<!--noOCC-->${occMappings.push(c) - 1}<!--/noOCC-->`,
                 );
 
                 const occVariant = variant
@@ -451,19 +567,18 @@ $(() =>
                     .replace(/zh-(?:han)?/, '')
                     .replace('tw', 'twp');
 
-                // eslint-disable-next-line no-undef
                 t = OpenCC.Converter({ from: occVariant, to: occVariant })(t);
 
                 return t.replace(
                     REGEXP.noOCC,
-                    (_, i) => `<!--noOCC-->${occMappings[i]}<!--/noOCC-->`,
+                    (_, i: string) => `<!--noOCC-->${occMappings[Number(i)] ?? ''}<!--/noOCC-->`,
                 );
             }
 
-            async #saveChanges() {
-                const editParams = (title, text, summary) => ({
+            async #saveChanges(): Promise<void> {
+                const editParams = (title: string, text: string, summary: string) => ({
                     action: 'edit',
-                    assertuser: wgUserName,
+                    assertuser: wgUserName ?? undefined,
                     title,
                     text,
                     summary,
@@ -476,7 +591,7 @@ $(() =>
                         'csrf',
                         editParams(
                             variantPage(variant),
-                            this.textInputs[variant].getValue(),
+                            this.textInputs[variant]?.getValue() ?? '',
                             `自动转换自[[${wgPageName}]]`,
                         ),
                     ),
@@ -487,7 +602,7 @@ $(() =>
                         'csrf',
                         editParams(
                             variantPage(variant),
-                            this.textInputs[parent].getValue(),
+                            this.textInputs[parent]?.getValue() ?? '',
                             `自动转换自[[${wgPageName}]]（同步${parent}）`,
                         ),
                     ),
@@ -507,18 +622,19 @@ $(() =>
         });
         windowManager.addWindows([aivcDialog]);
 
-        $(
-            mw.util.addPortletLink(
-                'p-cactions',
-                '#',
-                wgULS('自动繁简转换', '自動繁簡轉換'),
-                'ca-VariantConverter',
-                wgULS('自动同步界面消息的繁简版本', '自動同步介面消息的繁簡版本'),
-            ),
-        ).on('click', e => {
-            e.preventDefault();
-            $('#mw-notification-area').appendTo(document.body);
-            windowManager.openWindow(aivcDialog);
-        });
+        const portletLink = mw.util.addPortletLink(
+            'p-cactions',
+            '#',
+            wgULS('自动繁简转换', '自動繁簡轉換'),
+            'ca-VariantConverter',
+            wgULS('自动同步界面消息的繁简版本', '自動同步介面消息的繁簡版本'),
+        );
+        if (portletLink) {
+            $(portletLink).on('click', (e: JQuery.ClickEvent) => {
+                e.preventDefault();
+                $('#mw-notification-area').appendTo(document.body);
+                windowManager.openWindow(aivcDialog);
+            });
+        }
     })(),
 );
