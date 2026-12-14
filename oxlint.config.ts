@@ -3,7 +3,7 @@ import { defineConfig } from 'oxlint';
 
 export default defineConfig({
     ...oxlintConfig,
-    ignorePatterns: ['dist/**', 'node_modules/**', 'src/gadgets/libPolyfill/**'],
+    ignorePatterns: ['dist/**', 'node_modules/**'],
     overrides: [
         ...(oxlintConfig.overrides ?? []),
         {
