@@ -1,4 +1,4 @@
-import { glob, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { glob, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import process from 'node:process';
 import { consola } from 'consola';
@@ -13,7 +13,7 @@ interface BuildTask {
     relOutFile: string;
     pageTitle: string;
     baseSourcePaths: Array<string>;
-    kind: 'script' | 'css';
+    kind: 'script' | 'css' | 'json';
 }
 
 export interface BuildResult {
@@ -76,20 +76,23 @@ const executeTask = async (
     pageEntry: readonly [string, string];
     sourceEntry: readonly [string, Array<string>];
 }> => {
-    let raw: Uint8Array | string;
+    let wrapped: Buffer;
     let extraModules: Array<string>;
 
-    if (kind === 'css') {
+    if (kind === 'json') {
+        const parsed = JSON.parse(await readFile(srcFile, 'utf8')) as unknown;
+        wrapped = Buffer.from(JSON.stringify(parsed));
+        extraModules = [];
+    } else if (kind === 'css') {
         const result = await bundleStyle(srcFile);
-        raw = result.code;
+        wrapped = wrapCode(result.code);
         extraModules = result.importedFiles.filter(isUnderSrc).map(toRepoRelative);
     } else {
         const result = await bundleScript(srcFile);
-        raw = result.code;
+        wrapped = wrapCode(result.code);
         extraModules = result.moduleIds.filter(isUnderSrc).map(toRepoRelative);
     }
 
-    const wrapped = wrapCode(raw);
     const outFile = join(stagingDir, relOutFile);
     await mkdir(dirname(outFile), { recursive: true });
     await writeFile(outFile, wrapped);
@@ -115,7 +118,7 @@ export const buildAll = async (): Promise<BuildResult> => {
             relOutFile: join('gadgets', gadget.name, outName),
             pageTitle: `${MEDIAWIKI.prefix}${outName}`,
             baseSourcePaths: [toRepoRelative(gadget.dirPath)],
-            kind: outName.endsWith('.css') ? 'css' : 'script',
+            kind: outName.endsWith('.css') ? 'css' : outName.endsWith('.json') ? 'json' : 'script',
         })),
     );
     const globalTasks = await collectGlobalTasks();
@@ -153,7 +156,7 @@ export const buildAll = async (): Promise<BuildResult> => {
         const existingEntries = await readdir(PATHS.dist);
         await Promise.all(
             existingEntries
-                .filter(entry => entry !== stagingName)
+                .filter(entry => !entry.startsWith('.tmp-'))
                 .map(entry => rm(join(PATHS.dist, entry), { recursive: true, force: true })),
         );
 

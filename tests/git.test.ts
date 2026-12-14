@@ -46,6 +46,7 @@ describe('wiki/git', () => {
         );
         expect(summary.length).toBeLessThanOrEqual(140);
         expect(summary).toContain('...');
-        expect(summary).toContain('authored by Saoutax (co-authored by Alice)');
+        expect(summary).toContain('authored by Saoutax');
+        expect(summary).toContain(']]');
     });
 });

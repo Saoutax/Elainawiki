@@ -95,34 +95,49 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
         return;
     }
 
-    const saveFailures = await client.savePages(saveTasks);
-    if (saveFailures.length > 0) {
+    const nextState: Record<string, string> = { ...oldState };
+    const saveResult = await client.savePages(saveTasks);
+    for (const title of saveResult.succeeded) {
+        const entry = currentHashes[title];
+        if (entry) {
+            nextState[title] = entry.hash;
+        }
+    }
+
+    const headSummary = await gitResolver.getHeadSummary();
+
+    if (saveResult.failures.length > 0) {
+        if (saveResult.succeeded.length > 0) {
+            await client.saveDeploymentState(nextState, headSummary);
+        }
         throw new Error(
-            `Deployment aborted after ${saveFailures.length} save failure(s) (no pages were deleted):\n${saveFailures.join('\n')}`,
+            `Deployment aborted after ${saveResult.failures.length} save failure(s) (no pages were deleted):\n${saveResult.failures.join('\n')}`,
         );
     }
 
-    const deleteFailures = await client.deletePages(deleteTasks);
-    if (deleteFailures.length > 0) {
-        throw new Error(
-            `Deployment completed with ${deleteFailures.length} delete failure(s):\n${deleteFailures.join('\n')}`,
-        );
+    const deleteResult = await client.deletePages(deleteTasks);
+    for (const title of deleteResult.succeeded) {
+        delete nextState[title];
     }
-
-    const nextState: Record<string, string> = Object.fromEntries(
-        Object.entries(currentHashes).map(([key, { hash }]) => [key, hash]),
-    );
 
     if (!allowDelete) {
         for (const [title, hash] of Object.entries(oldState)) {
-            if (!(title in nextState) && !PROTECTED_PAGES.has(title)) {
+            if (!(title in currentHashes) && !PROTECTED_PAGES.has(title)) {
                 nextState[title] = hash;
             }
         }
     }
 
-    const headSummary = await gitResolver.getHeadSummary();
-    await client.saveDeploymentState(nextState, headSummary);
+    if (saveResult.succeeded.length > 0 || deleteResult.succeeded.length > 0) {
+        await client.saveDeploymentState(nextState, headSummary);
+    }
+
+    if (deleteResult.failures.length > 0) {
+        throw new Error(
+            `Deployment completed with ${deleteResult.failures.length} delete failure(s):\n${deleteResult.failures.join('\n')}`,
+        );
+    }
+
     consola.success(
         `Deployed ${saveTasks.length} saved and ${deleteTasks.length} deleted pages successfully.`,
     );

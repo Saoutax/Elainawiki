@@ -22,7 +22,17 @@ export const GadgetDefinitionSchema = z
         peers: z.array(z.string()).optional(),
         dependencies: z.array(z.string()),
         enable: z.boolean(),
-        files: z.array(z.string()).min(1, 'files must contain at least one entry'),
+        files: z
+            .array(
+                z
+                    .string()
+                    .min(1)
+                    .refine(
+                        file => !file.includes('/') && !file.includes('\\') && !file.includes('..'),
+                        'file must be a plain filename without path traversal',
+                    ),
+            )
+            .min(1, 'files must contain at least one entry'),
     })
     .strict();
 

@@ -59,24 +59,35 @@ export const formatCommitSummary = (
 
     const author = sanitizeSummaryText(info.author) || 'unknown';
     const coAuthors = info.coAuthors.map(sanitizeSummaryText).filter(Boolean);
-    const coAuthorSuffix = coAuthors.length > 0 ? ` (co-authored by ${coAuthors.join(', ')})` : '';
-    const prefix = `Git commit: [[git:commit/${info.hash}|`;
-    const suffix = `]], authored by ${author}${coAuthorSuffix}`;
-
     const message = sanitizeSummaryText(info.message);
-    const availableForMsg = maxLength - prefix.length - suffix.length;
 
-    let finalSummary: string;
-    if (availableForMsg >= message.length) {
-        finalSummary = `${prefix}${message}${suffix}`;
-    } else if (availableForMsg > 3) {
-        finalSummary = `${prefix}${message.slice(0, availableForMsg - 3).trimEnd()}...${suffix}`;
-    } else {
-        const raw = `${prefix}${message}${suffix}`;
-        finalSummary = raw.length > maxLength ? `${raw.slice(0, maxLength - 3)}...` : raw;
+    const buildSummary = (msg: string, coList: Array<string>): string => {
+        const coSuffix = coList.length > 0 ? ` (co-authored by ${coList.join(', ')})` : '';
+        return `Git commit: [[git:commit/${info.hash}|${msg}]], authored by ${author}${coSuffix}`;
+    };
+
+    const full = buildSummary(message, coAuthors);
+    if (full.length <= maxLength) {
+        return full;
     }
 
-    return finalSummary;
+    const withAuthorOnly = buildSummary(message, []);
+    const activeCoAuthors = withAuthorOnly.length <= maxLength ? coAuthors : [];
+    const suffix =
+        activeCoAuthors.length > 0
+            ? `]], authored by ${author} (co-authored by ${activeCoAuthors.join(', ')})`
+            : `]], authored by ${author}`;
+    const prefix = `Git commit: [[git:commit/${info.hash}|`;
+    const availableForMsg = maxLength - prefix.length - suffix.length;
+
+    if (availableForMsg >= message.length) {
+        return `${prefix}${message}${suffix}`;
+    }
+    if (availableForMsg > 3) {
+        return `${prefix}${message.slice(0, availableForMsg - 3).trimEnd()}...${suffix}`;
+    }
+
+    return `${prefix}...${suffix}`.slice(0, maxLength);
 };
 
 export interface GitSummaryResolver {

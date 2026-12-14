@@ -128,7 +128,7 @@ export const resolveGadgetBuildPlan = async (): Promise<GadgetBuildPlan> => {
 
     return {
         definitionText: renderGadgetsDefinition(list, byName),
-        enabledGadgets: definitions.filter(def => def.enable),
+        enabledGadgets: definitions.filter(def => def.enable && listedNames.has(def.name)),
         totalCount: definitions.length,
     };
 };

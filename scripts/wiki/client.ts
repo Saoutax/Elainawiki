@@ -13,10 +13,15 @@ export interface DeployDeleteTask {
     summary: string;
 }
 
+export interface BatchResult {
+    succeeded: Array<string>;
+    failures: Array<string>;
+}
+
 export interface WikiClient {
     fetchDeploymentState: () => Promise<Record<string, string>>;
-    savePages: (items: Array<DeploySaveTask>) => Promise<Array<string>>;
-    deletePages: (items: Array<DeployDeleteTask>) => Promise<Array<string>>;
+    savePages: (items: Array<DeploySaveTask>) => Promise<BatchResult>;
+    deletePages: (items: Array<DeployDeleteTask>) => Promise<BatchResult>;
     saveDeploymentState: (state: Record<string, string>, summary: string) => Promise<void>;
 }
 
@@ -26,11 +31,12 @@ const runBounded = async <T extends { title: string }>(
     items: Array<T>,
     concurrency: number,
     worker: (item: T) => Promise<void>,
-): Promise<Array<string>> => {
+): Promise<BatchResult> => {
     if (items.length === 0) {
-        return [];
+        return { succeeded: [], failures: [] };
     }
 
+    const succeeded: Array<string> = [];
     const failures: Array<string> = [];
     let cursor = 0;
 
@@ -43,6 +49,7 @@ const runBounded = async <T extends { title: string }>(
             }
             try {
                 await worker(item);
+                succeeded.push(item.title);
             } catch (err) {
                 const message = err instanceof Error ? err.message : String(err);
                 failures.push(`${item.title}: ${message}`);
@@ -52,7 +59,7 @@ const runBounded = async <T extends { title: string }>(
 
     const workerCount = Math.min(concurrency, items.length);
     await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
-    return failures;
+    return { succeeded, failures };
 };
 
 /**
@@ -75,35 +82,37 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
         return content ? (JSON.parse(content) as Record<string, string>) : {};
     };
 
-    const savePages = async (items: Array<DeploySaveTask>): Promise<Array<string>> => {
-        const failures = await runBounded(
+    const savePages = async (items: Array<DeploySaveTask>): Promise<BatchResult> => {
+        const result = await runBounded(
             items,
             DEFAULT_CONCURRENCY,
             async ({ title, content, summary }) => {
                 await bot.save(title, content, summary, { bot: true, tags: 'Bot' });
             },
         );
-        return failures.map(msg => `save ${msg}`);
+        return {
+            succeeded: result.succeeded,
+            failures: result.failures.map(msg => `save ${msg}`),
+        };
     };
 
-    const deletePages = async (items: Array<DeployDeleteTask>): Promise<Array<string>> => {
-        const failures = await runBounded(
-            items,
-            DEFAULT_CONCURRENCY,
-            async ({ title, summary }) => {
-                try {
-                    await bot.delete(title, summary, { tags: 'Bot' });
-                } catch (err) {
-                    const code = (err as { code?: string }).code;
-                    if (code === 'missingtitle') {
-                        consola.warn(`Page ${title} was already missing on wiki, skipping delete.`);
-                        return;
-                    }
-                    throw err;
+    const deletePages = async (items: Array<DeployDeleteTask>): Promise<BatchResult> => {
+        const result = await runBounded(items, DEFAULT_CONCURRENCY, async ({ title, summary }) => {
+            try {
+                await bot.delete(title, summary, { tags: 'Bot' });
+            } catch (err) {
+                const code = (err as { code?: string }).code;
+                if (code === 'missingtitle') {
+                    consola.warn(`Page ${title} was already missing on wiki, skipping delete.`);
+                    return;
                 }
-            },
-        );
-        return failures.map(msg => `delete ${msg}`);
+                throw err;
+            }
+        });
+        return {
+            succeeded: result.succeeded,
+            failures: result.failures.map(msg => `delete ${msg}`),
+        };
     };
 
     const saveDeploymentState = async (
