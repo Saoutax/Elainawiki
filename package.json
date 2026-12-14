@@ -13,7 +13,9 @@
         "build": "tsx scripts/run.ts --mode=build",
         "deploy": "pnpm run build && tsx scripts/run.ts --mode=deploy",
         "fmt": "oxfmt",
-        "lint:dev": "npx eslint scripts"
+        "lint:dev": "eslint scripts",
+        "test": "node --import tsx --test tests/*.test.ts",
+        "typecheck": "tsc -p tsconfig.scripts.json"
     },
     "dependencies": {
         "@swc/core": "^1.15.18",

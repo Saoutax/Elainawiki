@@ -1,30 +1,34 @@
 import process from 'node:process';
-import minimist from 'minimist';
-import { build } from './build';
-import { deploy } from './deploy';
+import { parseArgs } from 'node:util';
+import { build } from './build/build';
 
-const run = async () => {
-    try {
-        const { mode, message, id, author } = minimist(process.argv.slice(2), {
-            string: ['mode'],
-        });
+const main = async () => {
+    const { values } = parseArgs({
+        options: {
+            mode: { type: 'string' },
+            message: { type: 'string' },
+            id: { type: 'string' },
+            author: { type: 'string' },
+        },
+    });
 
-        switch (mode) {
-            case 'build':
-                await build();
-                break;
-            case 'deploy': {
-                await deploy(message, id, author);
-                break;
-            }
-            default:
-                console.error('未提供有效运行参数。');
-                process.exit();
+    switch (values.mode) {
+        case 'build':
+            await build();
+            break;
+        case 'deploy': {
+            const { deploy } = await import('./deploy/deploy');
+            await deploy(values);
+            break;
         }
-        process.exit();
-    } catch (error) {
-        console.error(`运行时发生错误： ${error}`);
+        default:
+            throw new Error('Use --mode=build or --mode=deploy');
     }
 };
 
-await run();
+try {
+    await main();
+} catch (error) {
+    console.error(error);
+    process.exitCode = 1;
+}

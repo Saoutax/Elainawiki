@@ -1,43 +1,46 @@
-import { Mwn } from 'mwn';
-import { contentHash, needDeploy } from './utils';
 import 'dotenv/config';
+import { env } from 'node:process';
+import { Mwn } from 'mwn';
+import { MANIFEST_TITLE, readArtifacts } from '../artifacts';
+import { parseManifest, synchronize } from './manifest';
 
-const deploy = async (message: string, id: string, author: string) => {
+interface DeployCommit {
+    message?: string;
+    id?: string;
+    author?: string;
+}
+
+export const deploy = async ({ message, id, author }: DeployCommit) => {
+    const artifacts = await readArtifacts('dist');
+    const userAgent = env['USERAGENT'];
+    const password = env['PASSWORD'];
+    if (!userAgent || !password) {
+        throw new Error('USERAGENT and PASSWORD are required for deployment');
+    }
+
     const bot = await Mwn.init({
         apiUrl: 'https://elaina.miraheze.org/w/api.php',
-        userAgent: `${process.env['USERAGENT']} (Github Actions; Saoutax-bot)`,
+        userAgent: `${userAgent} (Github Actions; Saoutax-bot)`,
         username: 'MisakaNetwork@MisakaNetwork',
-        password: process.env['PASSWORD']!,
+        password,
         maxRetries: 20,
     });
+    const manifestPage = await bot.read(MANIFEST_TITLE, { rvprop: ['content'], redirects: false });
+    const content = 'missing' in manifestPage ? null : manifestPage.revisions?.[0]?.content;
+    if (content === undefined) {
+        throw new Error(`Cannot read ${MANIFEST_TITLE}`);
+    }
 
-    const oldDeploymentJson = async (): Promise<Record<string, string> | Record<string, never>> => {
-        const data = await bot.read('MediaWiki:Deployment.json', {
-            rvprop: ['content'],
-        });
-        const content = 'missing' in data ? '' : (data.revisions?.[0]?.content ?? '');
-        return content ? JSON.parse(content) : {};
-    };
-
-    const oldDeploy = await oldDeploymentJson(),
-        currentDeploy = await contentHash(),
-        deployment = needDeploy(oldDeploy, currentDeploy);
-
-    const summary = `Git commit${message ? `: [[git:commit/${id}|${message}]], authored by ${author}` : ''}`;
-    await bot.batchOperation(Object.entries(deployment), async ([title, content]) =>
-        bot.save(title, content, summary, { bot: true, tags: 'Bot' }),
-    );
-    await bot.save(
-        'MediaWiki:Deployment.json',
-        JSON.stringify(
-            Object.fromEntries(Object.entries(currentDeploy).map(([key, { hash }]) => [key, hash])),
-        ),
-        summary,
-        {
-            bot: true,
-            tags: 'Bot',
-        },
-    );
+    const summary =
+        message && id && author
+            ? `Git commit: [[git:commit/${id}|${message}]], authored by ${author}`
+            : 'Git commit';
+    const updated = await synchronize(artifacts, parseManifest(content), async (title, text) => {
+        const edit = await bot.save(title, text, summary, { bot: true, tags: 'Bot' });
+        if (edit?.result !== 'Success') {
+            throw new Error(`Wiki edit did not succeed: ${title}`);
+        }
+        console.log(`Saved ${title}`);
+    });
+    console.log(`Deployment complete: ${updated} page(s) updated.`);
 };
-
-export { deploy };
