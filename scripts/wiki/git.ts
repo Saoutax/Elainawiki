@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { simpleGit } from 'simple-git';
+import { z } from 'zod';
 
 export interface CommitInfo {
     hash: string;
@@ -9,7 +12,18 @@ export interface CommitInfo {
 
 const MAX_SUMMARY_LENGTH = 255;
 const FIELD_SEPARATOR = '\x1f';
-const GIT_LOG_FORMAT = `%H${FIELD_SEPARATOR}%s${FIELD_SEPARATOR}%an${FIELD_SEPARATOR}%(trailers:key=Co-authored-by,valueonly,separator=|)`;
+const GIT_LOG_FORMAT = `%H${FIELD_SEPARATOR}%s${FIELD_SEPARATOR}%aN${FIELD_SEPARATOR}%(trailers:key=Co-authored-by,valueonly,separator=|)`;
+const BOT_AUTHORS_PATH = resolve('scripts/config/bot-authors.json');
+const BotAuthorsSchema = z.array(z.string().min(1));
+
+/**
+ * Load excluded bot usernames from `scripts/config/bot-authors.json` (lowercased).
+ */
+export const loadExcludedBots = (filePath = BOT_AUTHORS_PATH): ReadonlySet<string> => {
+    const raw = JSON.parse(readFileSync(filePath, 'utf8')) as unknown;
+    const list = BotAuthorsSchema.parse(raw);
+    return new Set(list.map(name => name.trim().toLowerCase()));
+};
 
 /**
  * Strip MediaWiki link-breaking characters and collapse to a single first line.
@@ -45,38 +59,52 @@ export const parseCoAuthors = (raw: string, primaryAuthor: string): Array<string
     return result;
 };
 
+const formatAuthorMention = (rawName: string, excludedBots: ReadonlySet<string>): string => {
+    const trimmed = rawName.trim();
+    if (trimmed && excludedBots.has(trimmed.toLowerCase())) {
+        return trimmed.replace(/[\r\n]+/g, ' ');
+    }
+    const safeName = sanitizeSummaryText(trimmed) || 'unknown';
+    return `[[U:${safeName}]]`;
+};
+
 /**
  * Format a MediaWiki edit summary from commit metadata and optional co-authors,
- * keeping only the first line of the commit message and enforcing a safe length limit.
+ * keeping only the first line of the commit message, linking non-bot users with `[[U:...]]`,
+ * and enforcing a safe length limit.
  */
 export const formatCommitSummary = (
     info: CommitInfo | null,
+    excludedBots: ReadonlySet<string> = new Set(),
     maxLength = MAX_SUMMARY_LENGTH,
 ): string => {
     if (!info) {
         return 'Git commit';
     }
 
-    const author = sanitizeSummaryText(info.author) || 'unknown';
-    const coAuthors = info.coAuthors.map(sanitizeSummaryText).filter(Boolean);
+    const authorMention = formatAuthorMention(info.author || 'unknown', excludedBots);
+    const coAuthorMentions = info.coAuthors
+        .map(name => name.trim())
+        .filter(Boolean)
+        .map(name => formatAuthorMention(name, excludedBots));
     const message = sanitizeSummaryText(info.message);
 
     const buildSummary = (msg: string, coList: Array<string>): string => {
         const coSuffix = coList.length > 0 ? ` (co-authored by ${coList.join(', ')})` : '';
-        return `Git commit: [[git:commit/${info.hash}|${msg}]], authored by ${author}${coSuffix}`;
+        return `Git commit: [[git:commit/${info.hash}|${msg}]], authored by ${authorMention}${coSuffix}`;
     };
 
-    const full = buildSummary(message, coAuthors);
+    const full = buildSummary(message, coAuthorMentions);
     if (full.length <= maxLength) {
         return full;
     }
 
     const withAuthorOnly = buildSummary(message, []);
-    const activeCoAuthors = withAuthorOnly.length <= maxLength ? coAuthors : [];
+    const activeCoAuthors = withAuthorOnly.length <= maxLength ? coAuthorMentions : [];
     const suffix =
         activeCoAuthors.length > 0
-            ? `]], authored by ${author} (co-authored by ${activeCoAuthors.join(', ')})`
-            : `]], authored by ${author}`;
+            ? `]], authored by ${authorMention} (co-authored by ${activeCoAuthors.join(', ')})`
+            : `]], authored by ${authorMention}`;
     const prefix = `Git commit: [[git:commit/${info.hash}|`;
     const availableForMsg = maxLength - prefix.length - suffix.length;
 
@@ -96,14 +124,36 @@ export interface GitSummaryResolver {
 }
 
 /**
- * Create a cached resolver that queries the latest Git commit per source pathspec.
+ * Create a cached resolver that queries the latest Git commit per source pathspec
+ * using `.mailmap` and `scripts/config/bot-authors.json`.
  */
 export const createGitSummaryResolver = (): GitSummaryResolver => {
     const git = simpleGit();
+    const excludedBots = loadExcludedBots();
     const cache: Map<string, Promise<CommitInfo | null>> = new Map();
 
+    const mapCoAuthorsViaMailmap = async (raw: string): Promise<string> => {
+        const entries = raw
+            .split('|')
+            .map(entry => entry.trim())
+            .filter(Boolean);
+        if (entries.length === 0) {
+            return '';
+        }
+        try {
+            const mapped = await git.raw(['check-mailmap', ...entries]);
+            return mapped
+                .split(/\r?\n/)
+                .map(line => line.trim())
+                .filter(Boolean)
+                .join('|');
+        } catch {
+            return raw;
+        }
+    };
+
     const queryCommit = async (paths: Array<string>): Promise<CommitInfo | null> => {
-        const args = ['log', '-n', '1', `--format=${GIT_LOG_FORMAT}`];
+        const args = ['log', '-n', '1', '--use-mailmap', `--format=${GIT_LOG_FORMAT}`];
         if (paths.length > 0) {
             args.push('--', ...paths);
         }
@@ -119,11 +169,13 @@ export const createGitSummaryResolver = (): GitSummaryResolver => {
             return null;
         }
 
+        const mappedCoAuthors = await mapCoAuthorsViaMailmap(coAuthorsRaw);
+
         return {
             hash,
             message,
             author,
-            coAuthors: parseCoAuthors(coAuthorsRaw, author),
+            coAuthors: parseCoAuthors(mappedCoAuthors, author),
         };
     };
 
@@ -140,11 +192,11 @@ export const createGitSummaryResolver = (): GitSummaryResolver => {
     };
 
     const getHeadSummary = async (): Promise<string> =>
-        formatCommitSummary(await getCachedCommit([]));
+        formatCommitSummary(await getCachedCommit([]), excludedBots);
 
     const getSummaryForPaths = async (paths: Array<string>): Promise<string> => {
         const info = (await getCachedCommit(paths)) ?? (await getCachedCommit([]));
-        return formatCommitSummary(info);
+        return formatCommitSummary(info, excludedBots);
     };
 
     return {

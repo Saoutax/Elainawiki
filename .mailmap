@@ -1,0 +1,2 @@
+# Map Git commit author names/emails to MediaWiki usernames (`git log --use-mailmap` / `git check-mailmap`)
+Saoutax <Saoutax@gmail.com>

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { formatCommitSummary, parseCoAuthors, sanitizeSummaryText } from '../scripts/wiki/git';
+import {
+    formatCommitSummary,
+    loadExcludedBots,
+    parseCoAuthors,
+    sanitizeSummaryText,
+} from '../scripts/wiki/git';
 
 describe('wiki/git', () => {
     it('extracts unique co-authors excluding primary author', () => {
@@ -12,25 +17,33 @@ describe('wiki/git', () => {
         expect(sanitizeSummaryText('feat: [popup]|{x}\n\nbody line 2')).toBe('feat: popup x');
     });
 
-    it('formats edit summary with and without co-authors', () => {
-        expect(
-            formatCommitSummary({
-                hash: 'abc123',
-                message: 'fix: popup',
-                author: 'Saoutax',
-                coAuthors: [],
-            }),
-        ).toBe('Git commit: [[git:commit/abc123|fix: popup]], authored by Saoutax');
+    it('formats edit summary with [[U:...]] links and excludes configured bots', () => {
+        const excludedBots = loadExcludedBots();
 
         expect(
-            formatCommitSummary({
-                hash: 'abc123',
-                message: 'fix: popup',
-                author: 'Saoutax',
-                coAuthors: ['Alice', 'Bob'],
-            }),
+            formatCommitSummary(
+                {
+                    hash: 'abc123',
+                    message: 'fix: popup',
+                    author: 'Saoutax',
+                    coAuthors: [],
+                },
+                excludedBots,
+            ),
+        ).toBe('Git commit: [[git:commit/abc123|fix: popup]], authored by [[U:Saoutax]]');
+
+        expect(
+            formatCommitSummary(
+                {
+                    hash: 'abc123',
+                    message: 'chore: deps',
+                    author: 'dependabot[bot]',
+                    coAuthors: ['Saoutax', 'renovate[bot]'],
+                },
+                excludedBots,
+            ),
         ).toBe(
-            'Git commit: [[git:commit/abc123|fix: popup]], authored by Saoutax (co-authored by Alice, Bob)',
+            'Git commit: [[git:commit/abc123|chore: deps]], authored by dependabot[bot] (co-authored by [[U:Saoutax]], renovate[bot])',
         );
     });
 
@@ -42,11 +55,12 @@ describe('wiki/git', () => {
                 author: 'Saoutax',
                 coAuthors: ['Alice'],
             },
+            new Set(),
             140,
         );
         expect(summary.length).toBeLessThanOrEqual(140);
         expect(summary).toContain('...');
-        expect(summary).toContain('authored by Saoutax');
+        expect(summary).toContain('authored by [[U:Saoutax]]');
         expect(summary).toContain(']]');
     });
 });
