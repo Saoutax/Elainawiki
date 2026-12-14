@@ -1,0 +1,6 @@
+# Git authors/co-authors excluded from [[U:...]] wiki user links
+- dependabot[bot]
+- renovate[bot]
+- github-actions[bot]
+- pre-commit-ci[bot]
+- MisakaNetwork

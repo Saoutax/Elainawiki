@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { load } from 'js-yaml';
 import { simpleGit } from 'simple-git';
 import { z } from 'zod';
 
@@ -13,14 +14,14 @@ export interface CommitInfo {
 const MAX_SUMMARY_LENGTH = 255;
 const FIELD_SEPARATOR = '\x1f';
 const GIT_LOG_FORMAT = `%H${FIELD_SEPARATOR}%s${FIELD_SEPARATOR}%aN${FIELD_SEPARATOR}%(trailers:key=Co-authored-by,valueonly,separator=|)`;
-const BOT_AUTHORS_PATH = resolve('scripts/config/bot-authors.json');
+const BOT_AUTHORS_PATH = resolve('scripts/config/bot-authors.yaml');
 const BotAuthorsSchema = z.array(z.string().min(1));
 
 /**
- * Load excluded bot usernames from `scripts/config/bot-authors.json` (lowercased).
+ * Load excluded bot usernames from `scripts/config/bot-authors.yaml` (lowercased).
  */
 export const loadExcludedBots = (filePath = BOT_AUTHORS_PATH): ReadonlySet<string> => {
-    const raw = JSON.parse(readFileSync(filePath, 'utf8')) as unknown;
+    const raw = load(readFileSync(filePath, 'utf8'));
     const list = BotAuthorsSchema.parse(raw);
     return new Set(list.map(name => name.trim().toLowerCase()));
 };
