@@ -1,80 +1,50 @@
 # AGENTS.md
 
-This file provides guidance to AI coding agents working in the **Elainawiki** repository.
+`elaina.miraheze.org` 的 MediaWiki 小工具与全站样式/脚本管理仓库。`src/` 下的源码经校验与打包构建至 `dist/`，通过 `mwn` 增量部署到 Wiki。
 
-## Project Overview
+## 常用命令
 
-MediaWiki gadget and site-wide style/script management for `elaina.miraheze.org`. Source files under `src/` are validated, bundled/minified into `dist/` (wrapped in `/* <nowiki> */` blocks), and incrementally deployed to MediaWiki via the `mwn` bot API.
-
-## Commands
-
-Use `pnpm` (configured via `packageManager` in `package.json`):
+包管理器使用 `pnpm`：
 
 ```bash
-pnpm run validate              # Validate all gadget definitions, section list, and source files
-pnpm run build                 # Validate definitions, bundle JS/TS (Rolldown) & CSS (LightningCSS) into dist/
-pnpm run deploy                # Build + deploy changed/deleted pages to wiki (requires .env credentials)
-pnpm run deploy --dry-run      # Build + preview deployment plan without modifying the wiki
-pnpm run deploy --no-build     # Deploy existing dist/ without rebuilding
-pnpm run deploy --no-delete    # Deploy without deleting removed/disabled pages on the wiki
-pnpm run test                  # Run unit tests in tests/ (Vitest)
-pnpm run typecheck             # Run TypeScript type check (tsc --noEmit)
-pnpm run lint                  # Lint repository with oxlint (type-aware)
-pnpm run fmt                   # Format repository with oxfmt
+pnpm run validate          # 校验小工具定义、区块列表与源文件
+pnpm run build             # 校验并打包 JS/TS (Rolldown) 与 CSS (LightningCSS) 到 dist/
+pnpm run deploy --dry-run  # 构建并预览部署计划（无需凭据，不修改 Wiki）
+pnpm run deploy            # 构建并增量部署到 Wiki（需 .env 凭据，支持 --no-build / --no-delete）
+pnpm run test              # 运行 Vitest 单元测试
+pnpm run typecheck         # TypeScript 类型检查 (tsc --noEmit)
+pnpm run lint              # oxlint 类型感知检查
+pnpm run fmt               # oxfmt 格式化
 ```
 
-## Directory Structure
+## 目录结构
 
 ```text
-scripts/                       # Build & deploy CLI toolchain (TypeScript, Node.js ESM; entry: cli.ts)
+scripts/                  # 构建与部署 CLI（TypeScript ESM，入口 cli.ts）
 src/
   gadgets/
-    Gadgets-definition-list.yaml  # Section ordering & inclusion list for MediaWiki:Gadgets-definition
+    Gadgets-definition-list.yaml  # MediaWiki:Gadgets-definition 的区块与启用顺序
     {GadgetName}/
-      definition.yaml             # Gadget metadata (ResourceLoader, rights, dependencies, enable, files, etc.)
-      Gadget-*.{js,ts,css}        # Gadget entry files (modules can be split locally and imported from entry)
-  global/                         # Site-wide JS/TS/CSS (Common.css, Citizen.css, Group-*.css/ts)
-  types/                          # Global type augmentations (mediawiki.d.ts, libBottomRightCorner.d.ts)
-
-dist/                             # Generated build output (git-ignored)
-.vscode/schemas/                  # JSON Schemas for YAML editor validation
-.github/workflows/deploy.yaml     # GitHub Actions auto-deploy on push to `main`
+      definition.yaml             # 小工具元数据（enable, files, dependencies, rights 等）
+      Gadget-*.{js,ts,css}        # 小工具入口文件（可拆分本地模块导入）
+  global/                 # 全站脚本/样式（Common.css, Citizen.css, Group-*.css/ts）
+  types/                  # 全局类型声明
+dist/                     # 构建产物（git 忽略）
 ```
 
-## Architecture & Conventions
+## 关键约定
 
-### Build Pipeline
+- **小工具校验与删除**：`enable: true` 的小工具必须为 `definition.yaml` 中声明的每个 `files` 提供对应源文件（`.js` 可对应 `.ts`）。`enable: false` 或被移除的小工具在部署时会自动从 Wiki 删除。
+- **打包约束**：JS/TS 编译目标为 `es2017`（`cjs` 单文件，禁止 code splitting，MediaWiki ResourceLoader 仅加载声明文件）。构建产物自动添加警告头并包裹 `/* <nowiki> */`。
+- **代码风格**（由 `oxlint` / `oxfmt` 强制检查）：
+    - 使用函数表达式（`const fn = () => ...`），不用 `function` 声明。
+    - 对象类型优先使用 `interface`；类型导入使用内联 `type`（`import { type Foo } from '...'`）；简单数组用 `T[]`。
+    - `scripts/` 与 `tests/` 文件名使用 kebab-case（`src/` 遵循 MediaWiki 命名除外）。
+- **Git 提交规范**：必须使用**英文约定式提交（Conventional Commits）**，格式为 `<type>(<scope>): <subject>`（如 `feat(gadget): add ...`、`fix(deploy): ...`、`chore: ...`）。
 
-- **Definition Validation**: `scripts/gadgets/loader.ts` validates every `src/gadgets/{Name}/definition.yaml` and `src/gadgets/Gadgets-definition-list.yaml` using Zod schemas in `scripts/config/schemas.ts`.
-    - Enabled gadgets (`enable: true`) must have matching source files for every entry in `files` (`Gadget-<name>` or `.ts` equivalent for `.js`).
-    - Disabled gadgets (`enable: false`) are excluded from both `MediaWiki:Gadgets-definition` and `dist/`.
-- **JS/TS Bundling**: `scripts/bundler/script.ts` uses `rolldown` to bundle each `Gadget-*.{js,ts}` and `src/global/*.{js,ts}` entry into a self-contained single file (`platform: 'browser'`, `transform.target: 'es2017'`, `format: 'cjs'`, `minify: true`, `codeSplitting: false`). Do not emit shared chunks, as MediaWiki ResourceLoader only loads declared gadget files.
-- **CSS Bundling**: `scripts/bundler/style.ts` uses `lightningcss` (`bundleAsync`) to resolve CSS `@import`s and minify output (`minify: true`, `sourceMap: false`).
-- **Wiki Wrapping**: `scripts/bundler/wrap.ts` prefixes all built JS/CSS files with the repository warning banner and wraps them in `/* <nowiki> */ ... /* </nowiki> */`.
-- **In-Memory Build Result**: `buildAll()` writes `dist/` and returns an in-memory map of `title -> content` so `deploy` avoids re-scanning `dist/` unless `--no-build` is used.
+## 变更验证
 
-### Deployment Pipeline
-
-- **Incremental Sync**: `scripts/wiki/diff.ts` hashes pages with `node:crypto` SHA-256 and diffs against `MediaWiki:Deployment.json` on the wiki.
-- **Page Deletion**: Pages present in `MediaWiki:Deployment.json` but absent from the current build (e.g., disabled or removed gadgets) are automatically deleted on deploy (unless `--no-delete` is passed). `MediaWiki:Gadgets-definition` and `MediaWiki:Deployment.json` are protected from deletion.
-- **State Safety**: If `toUpdate` and `toDelete` are both empty, deployment is skipped. If any `save` or `delete` operation fails in `bot.batchOperation`, an error is thrown before updating `MediaWiki:Deployment.json`.
-- **Per-Page Git Summaries**: `scripts/wiki/git.ts` uses `simple-git` (`--use-mailmap` / `check-mailmap` with `.mailmap`) to resolve the latest commit (hash, first-line subject, mapped wiki author, and `Co-authored-by` trailers) for each page's source path(s): `src/gadgets/{Name}/` plus any bundled `src/` modules for gadgets, `src/global/{File}` for global pages, and `Gadgets-definition-list.yaml` + `src/gadgets/*/definition.yaml` for `MediaWiki:Gadgets-definition`. Non-bot authors are linked as `[[U:<name>]]` unless excluded in `scripts/config/bot-authors.yaml`. CI checks out full history (`fetch-depth: 0`).
-- **Credentials**: Validated via `DeployEnvSchema` (`USERAGENT`, `PASSWORD` in `.env` or GitHub Secrets in CI). `--dry-run` works without credentials by skipping the remote diff and listing built pages.
-
-### Code Style & TypeScript Rules
-
-- **TypeScript (`tsconfig.json`)**: extends `@saoutax/config/tsconfig` (`strict: true`, `noUncheckedIndexedAccess: true`, `noImplicitOverride: true`, `erasableSyntaxOnly: true`, `verbatimModuleSyntax: true`) with `lib: ["ES2024", "DOM", "DOM.Iterable"]`.
-- **Oxlint (`oxlint.config.ts`)**: extends `@saoutax/config/oxlint` with type-aware linting (`oxlint-tsgolint`):
-    - `func-style: ['error', 'expression']` — use `const fn = () => ...` expressions rather than `function` declarations.
-    - `typescript/array-type: ['error', { default: 'array-simple' }]` — write `T[]` for simple types and `Array<T>` for complex types.
-    - `typescript/consistent-type-definitions: ['error', 'interface']` — prefer `interface` for object types.
-    - `typescript/consistent-type-imports` — use inline `type` imports (`import { type Foo } from '...'`).
-    - `unicorn/filename-case: kebabCase` for `scripts/` and `tests/` (disabled for `src/**` due to MediaWiki `Gadget-*.ts` naming; ES2021+ runtime rules are also disabled for `src/**` since gadgets target `es2017`).
-- **Formatting (`oxfmt.config.ts`)**: extends `@saoutax/config/oxfmt` (`tabWidth: 4` for code, `tabWidth: 2` for JSON/YAML, `printWidth: 100`, `singleQuote: true`, `trailingComma: 'all'`, `arrowParens: 'avoid'`, `endOfLine: 'lf'`).
-
-## Verification Checklist
-
-After modifying `scripts/` or build/deploy configuration, run:
+修改代码或配置后，根据改动范围运行验证：
 
 ```bash
 pnpm run fmt
