@@ -28,6 +28,3 @@ peers: []
 dependencies: []
 
 enable: true
-
-files:
-  - Gadget-QuickUndo.js

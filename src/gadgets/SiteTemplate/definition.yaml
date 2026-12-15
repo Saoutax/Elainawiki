@@ -27,6 +27,3 @@ peers: []
 dependencies: []
 
 enable: true
-
-files:
-  - Gadget-SiteTemplate.css

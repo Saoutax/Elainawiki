@@ -21,6 +21,7 @@ export const GadgetDefinitionSchema = z
         peers: z.array(z.string()).optional(),
         dependencies: z.array(z.string()),
         enable: z.boolean(),
+        entryOrder: z.enum(['style-first', 'script-first']).optional(),
         files: z
             .array(
                 z
@@ -31,9 +32,14 @@ export const GadgetDefinitionSchema = z
                         'file must be a plain filename without path traversal',
                     ),
             )
-            .min(1, 'files must contain at least one entry'),
+            .min(1, 'files must contain at least one entry')
+            .optional(),
     })
-    .strict();
+    .strict()
+    .refine(({ files, entryOrder }) => files === undefined || entryOrder === undefined, {
+        path: ['entryOrder'],
+        message: 'entryOrder cannot be used with an explicit files list',
+    });
 
 /**
  * Schema for `src/gadgets/Gadgets-definition-list.yaml`.
@@ -58,7 +64,7 @@ export const DeployEnvSchema = z.object({
 
 export type GadgetDefinition = z.infer<typeof GadgetDefinitionSchema>;
 export type GadgetList = z.infer<typeof GadgetListSchema>;
-export type GadgetConfig = Omit<GadgetDefinition, 'enable' | 'files'>;
+export type GadgetConfig = Omit<GadgetDefinition, 'enable' | 'files' | 'entryOrder'>;
 export type DeployEnv = z.infer<typeof DeployEnvSchema>;
 
 export interface GadgetSetting {

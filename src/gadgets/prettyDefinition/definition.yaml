@@ -31,6 +31,4 @@ dependencies:
 
 enable: true
 
-files:
-  - Gadget-prettyDefinition.js
-  - Gadget-prettyDefinition.css
+entryOrder: script-first

@@ -28,6 +28,3 @@ dependencies:
   - moment
 
 enable: true
-
-files:
-  - Gadget-LocalObjectStorage.js

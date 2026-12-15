@@ -49,6 +49,3 @@ dependencies:
   - oojs-ui.styles.icons-wikimedia
 
 enable: true
-
-files:
-  - Gadget-libOOUIDialog.js

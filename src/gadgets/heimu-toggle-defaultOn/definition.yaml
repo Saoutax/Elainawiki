@@ -25,12 +25,6 @@ rights: []
 peers: []
 
 dependencies:
-  - user.options
-  - ext.gadget.libBottomRightCorner
-  - ext.gadget.site-lib
+  - ext.gadget.heimu-toggle
 
 enable: true
-
-files:
-  - Gadget-heimu-toggle.css
-  - Gadget-heimu-toggle.js

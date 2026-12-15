@@ -21,7 +21,7 @@ const setup = async (broken = false) => {
             }
         },
     );
-    await import('../src/gadgets/libCachedCode/Gadget-libCachedCode');
+    await import('../src/gadgets/libCachedCode/index');
     return { api: window.libCachedCode, fetch, items };
 };
 

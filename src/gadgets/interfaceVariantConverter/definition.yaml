@@ -36,6 +36,3 @@ dependencies:
   - ext.gadget.libCachedCode
 
 enable: true
-
-files:
-  - Gadget-interfaceVariantConverter.js
