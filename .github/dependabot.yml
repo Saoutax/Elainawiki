@@ -3,7 +3,7 @@ updates:
   - package-ecosystem: npm # Also handles pnpm and pnpm-lock.yaml.
     directory: '/'
     schedule:
-      interval: weekly
+      interval: daily
     groups:
       production-minor-and-patch:
         dependency-type: production
@@ -19,7 +19,7 @@ updates:
   - package-ecosystem: github-actions
     directory: '/'
     schedule:
-      interval: weekly
+      interval: daily
     groups:
       actions-minor-and-patch:
         patterns:
