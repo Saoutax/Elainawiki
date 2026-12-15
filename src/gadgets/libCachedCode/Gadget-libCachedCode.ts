@@ -10,23 +10,36 @@ const codeToUrl = (code: string): string => {
 };
 
 (() => {
-    const localObjectStorage = new LocalObjectStorage('AnnTools-libCachedCode', {
-        expires: [30, 'days'],
-    });
-    for (const key of Object.keys(localStorage)) {
-        // 移除旧版本缓存
-        if (key.startsWith('AnnTools-libCachedCode')) {
-            localStorage.removeItem(key);
-        }
+    let storage: LocalObjectStorage | undefined;
+    try {
+        storage = new LocalObjectStorage('AnnTools-libCachedCode', { expires: [30, 'days'] });
+    } catch {
+        // 禁用本地存储时仍可以直接下载。
     }
     const getCachedCode = async (url: string): Promise<string> => {
-        const cached = localObjectStorage.getItem(url); // 读取缓存
-        const cachedCode =
-            typeof cached === 'object' && cached !== null && 'code' in cached
-                ? cached.code
-                : undefined;
-        const code = typeof cachedCode === 'string' ? cachedCode : await (await fetch(url)).text();
-        localObjectStorage.setItem(`AnnTools-libCachedCode:${url}`, { code }); // 设置缓存
+        try {
+            const cached = storage?.getItem(url);
+            if (
+                typeof cached === 'object' &&
+                cached !== null &&
+                'code' in cached &&
+                typeof cached.code === 'string'
+            ) {
+                return cached.code;
+            }
+        } catch {
+            // 忽略损坏或不可用的缓存。
+        }
+        const response = await fetch(url);
+        if (!response.ok) {
+            throw new Error(`Failed to download ${url}: HTTP ${response.status}`);
+        }
+        const code = await response.text();
+        try {
+            storage?.setItem(url, { code });
+        } catch {
+            // 缓存写入失败不影响下载结果。
+        }
         return code;
     };
     const getCachedCodeUrl = async (url: string): Promise<string> =>
@@ -35,13 +48,21 @@ const codeToUrl = (code: string): string => {
         const type = rawType.toLowerCase();
         if (['script', 'javascript', 'js'].includes(type)) {
             const script = document.createElement('script');
-            script.src = await getCachedCodeUrl(url);
-            await new Promise<void>(res => {
-                script.addEventListener('load', () => {
-                    res();
+            const objectUrl = await getCachedCodeUrl(url);
+            try {
+                script.src = objectUrl;
+                await new Promise<void>((resolve, reject) => {
+                    script.addEventListener('load', () => resolve(), { once: true });
+                    script.addEventListener(
+                        'error',
+                        () => reject(new Error(`Failed to load ${url}`)),
+                        { once: true },
+                    );
+                    document.head.append(script);
                 });
-                document.head.append(script);
-            });
+            } finally {
+                URL.revokeObjectURL(objectUrl);
+            }
             return;
         }
         if (['css', 'style'].includes(type)) {
