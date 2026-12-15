@@ -6,6 +6,7 @@ import { type DeployUpdateItem, sha256 } from './diff';
 
 export interface DeploySaveTask extends DeployUpdateItem {
     summary: string;
+    previousHash?: string | undefined;
     contentModel?: 'html' | undefined;
 }
 
@@ -20,14 +21,24 @@ export interface BatchResult {
     failures: string[];
 }
 
+interface DeploymentState {
+    hashes: Record<string, string>;
+    revision: number | undefined;
+}
+
 export interface WikiClient {
-    fetchDeploymentState: () => Promise<Record<string, string>>;
+    fetchDeploymentState: () => Promise<DeploymentState>;
     savePages: (items: DeploySaveTask[]) => Promise<BatchResult>;
     deletePages: (items: DeployDeleteTask[]) => Promise<BatchResult>;
-    saveDeploymentState: (state: Record<string, string>, summary: string) => Promise<void>;
+    saveDeploymentState: (
+        state: Record<string, string>,
+        summary: string,
+        revision: number | undefined,
+    ) => Promise<void>;
 }
 
 const DEFAULT_CONCURRENCY = 5;
+const EditSuccessSchema = z.object({ edit: z.object({ result: z.literal('Success') }) });
 
 const runBounded = async <T extends { title: string }>(
     items: T[],
@@ -91,29 +102,75 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
         maxRetries: WIKI_CONFIG.maxRetries,
     });
 
-    const fetchDeploymentState = async (): Promise<Record<string, string>> => {
-        const data = await bot.read(MEDIAWIKI.deploymentState, {
-            rvprop: ['content'],
+    const readCurrent = async (title: string) => {
+        const page = await bot.read(title, { rvprop: ['ids', 'content'] });
+        if ('missing' in page) {
+            return undefined;
+        }
+        const revision = page.revisions?.[0];
+        if (revision?.revid === undefined || revision.content === undefined) {
+            throw new Error(
+                `Cannot verify the current revision of ${title}; manual review required.`,
+            );
+        }
+        return { content: revision.content, revision: revision.revid };
+    };
+
+    const fetchDeploymentState = async (): Promise<DeploymentState> => {
+        const current = await readCurrent(MEDIAWIKI.deploymentState);
+        return {
+            hashes: current
+                ? z.record(z.string(), z.string()).parse(JSON.parse(current.content))
+                : {},
+            revision: current?.revision,
+        };
+    };
+
+    const guardedEdit = async (
+        title: string,
+        text: string,
+        summary: string,
+        revision: number | undefined,
+        contentModel?: 'html',
+    ): Promise<void> => {
+        const response = await bot.request({
+            action: 'edit',
+            title,
+            text,
+            summary,
+            token: bot.csrfToken,
+            bot: true,
+            tags: 'Bot',
+            ...(revision === undefined
+                ? { createonly: true }
+                : { nocreate: true, baserevid: revision }),
+            ...(contentModel ? { contentmodel: contentModel } : {}),
         });
-        const content = 'missing' in data ? '' : (data.revisions?.[0]?.content ?? '');
-        return content ? z.record(z.string(), z.string()).parse(JSON.parse(content)) : {};
+        if (!EditSuccessSchema.safeParse(response).success) {
+            throw new Error(`MediaWiki did not report a successful edit for ${title}.`);
+        }
     };
 
     const savePages = async (items: DeploySaveTask[]): Promise<BatchResult> => {
         const result = await runBounded(
             items,
             DEFAULT_CONCURRENCY,
-            async ({ title, content, summary, contentModel }) => {
-                await bot.request({
-                    action: 'edit',
-                    title,
-                    text: content,
-                    summary,
-                    token: bot.csrfToken,
-                    bot: true,
-                    tags: 'Bot',
-                    ...(contentModel ? { contentmodel: contentModel } : {}),
-                });
+            async ({ title, content, summary, previousHash, contentModel }) => {
+                const current = await readCurrent(title);
+                if (current) {
+                    const liveHash = sha256(current.content.trim());
+                    if (liveHash === sha256(content.trim())) {
+                        return;
+                    }
+                    if (liveHash !== previousHash) {
+                        throw new Error(
+                            'Current page differs from its deployed content; manual review required.',
+                        );
+                    }
+                } else if (previousHash !== undefined) {
+                    throw new Error('Previously deployed page is missing; manual review required.');
+                }
+                await guardedEdit(title, content, summary, current?.revision, contentModel);
             },
         );
         return {
@@ -165,11 +222,12 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
     const saveDeploymentState = async (
         state: Record<string, string>,
         summary: string,
+        revision: number | undefined,
     ): Promise<void> => {
-        await bot.save(MEDIAWIKI.deploymentState, JSON.stringify(state), summary, {
-            bot: true,
-            tags: 'Bot',
-        });
+        if ((await readCurrent(MEDIAWIKI.deploymentState))?.revision !== revision) {
+            throw new Error('Deployment manifest changed; review the live state before retrying.');
+        }
+        await guardedEdit(MEDIAWIKI.deploymentState, JSON.stringify(state), summary, revision);
     };
 
     return {

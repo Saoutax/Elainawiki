@@ -56,7 +56,87 @@ it('does not delete modified pages or pages changed after preflight', async () =
 const mocks = vi.hoisted(() => ({
     read: vi.fn<() => Promise<unknown>>(),
     deletePage: vi.fn<() => void>(),
+    request: vi.fn<() => Promise<unknown>>(),
 }));
 vi.mock('mwn', () => ({
-    Mwn: { init: () => Promise.resolve({ read: mocks.read, delete: mocks.deletePage }) },
+    Mwn: {
+        init: () =>
+            Promise.resolve({ read: mocks.read, delete: mocks.deletePage, request: mocks.request }),
+    },
 }));
+
+const revision = (content: string, revid: number) => ({ revisions: [{ content, revid }] });
+const getClient = async () => {
+    mocks.read.mockReset();
+    mocks.request.mockReset().mockResolvedValue({ edit: { result: 'Success' } });
+    return createWikiClient({ USERAGENT: 'test', PASSWORD: 'test' });
+};
+
+describe('guarded deployment edits', () => {
+    const title = 'MediaWiki:Gadget-A.js';
+    const task = { title, content: 'new text', action: 'update' as const, summary: 'test' };
+
+    it('uses the last-read revision when publishing a normal tracked update', async () => {
+        const client = await getClient();
+        mocks.read.mockResolvedValueOnce(revision('old text', 7));
+        expect(
+            (await client.savePages([{ ...task, previousHash: sha256('old text') }])).succeeded,
+        ).toEqual([title]);
+        expect(mocks.request).toHaveBeenCalledWith(
+            expect.objectContaining({ title, baserevid: 7, nocreate: true, text: 'new text' }),
+        );
+    });
+
+    it('preserves unexpected live text and reconciles pages already matching the build', async () => {
+        const client = await getClient();
+        const tracked = { ...task, previousHash: sha256('old text') };
+        mocks.read
+            .mockResolvedValueOnce(revision('manual edit', 8))
+            .mockResolvedValueOnce(revision('new text', 9));
+        expect((await client.savePages([tracked])).failures[0]).toContain('manual review');
+        expect((await client.savePages([tracked])).succeeded).toEqual([title]);
+        expect(mocks.request).not.toHaveBeenCalled();
+    });
+
+    it('creates new pages only if they are still missing', async () => {
+        const client = await getClient();
+        mocks.read.mockResolvedValueOnce({ missing: true });
+        expect((await client.savePages([{ ...task, action: 'create' }])).succeeded).toEqual([
+            title,
+        ]);
+        expect(mocks.request).toHaveBeenCalledWith(
+            expect.objectContaining({ title, createonly: true }),
+        );
+    });
+
+    it('does not count an unsuccessful response as published', async () => {
+        const client = await getClient();
+        mocks.read.mockResolvedValueOnce({ missing: true });
+        mocks.request.mockResolvedValueOnce({ edit: { result: 'Failure' } });
+        const result = await client.savePages([{ ...task, action: 'create' }]);
+        expect(result.succeeded).toEqual([]);
+        expect(result.failures[0]).toContain('did not report a successful edit');
+    });
+
+    it('refuses to replace a manifest changed after it was read', async () => {
+        const client = await getClient();
+        mocks.read
+            .mockResolvedValueOnce(revision('{}', 42))
+            .mockResolvedValueOnce(revision('{}', 43));
+        const state = await client.fetchDeploymentState();
+        await expect(client.saveDeploymentState({}, 'test', state.revision)).rejects.toThrow(
+            'manifest changed',
+        );
+        expect(mocks.request).not.toHaveBeenCalled();
+    });
+
+    it('writes an unchanged manifest against its snapshot revision', async () => {
+        const client = await getClient();
+        mocks.read.mockResolvedValue(revision('{}', 42));
+        const state = await client.fetchDeploymentState();
+        await client.saveDeploymentState({ [title]: sha256('new text') }, 'test', state.revision);
+        expect(mocks.request).toHaveBeenCalledWith(
+            expect.objectContaining({ baserevid: 42, nocreate: true }),
+        );
+    });
+});
