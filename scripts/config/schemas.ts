@@ -1,26 +1,26 @@
 import { z, type ZodError } from 'zod';
 
 /**
- * Schema for an individual gadget's `definition.yaml` file.
+ * Schema for an individual gadget's `definition.json` file.
  * Mirrors `.vscode/schemas/gadget-definition.json`.
  */
 export const GadgetDefinitionSchema = z
     .object({
-        ResourceLoader: z.boolean(),
-        hidden: z.boolean(),
-        default: z.boolean(),
+        ResourceLoader: z.boolean().default(true),
+        hidden: z.boolean().default(false),
+        default: z.boolean().default(false),
         supportsUrlLoad: z.boolean().optional(),
         skins: z.array(z.string()).optional(),
         actions: z.array(z.string()).optional(),
         categories: z.array(z.string()).optional(),
         namespaces: z.array(z.number()).optional(),
         contentModels: z.array(z.string()).optional(),
-        type: z.enum(['general', 'styles']),
+        type: z.enum(['general', 'styles']).default('general'),
         package: z.boolean().optional(),
-        rights: z.array(z.string()),
+        rights: z.array(z.string()).default([]),
         peers: z.array(z.string()).optional(),
-        dependencies: z.array(z.string()),
-        enable: z.boolean(),
+        dependencies: z.array(z.string()).default([]),
+        enable: z.boolean().default(true),
         entryOrder: z.enum(['style-first', 'script-first']).optional(),
         files: z
             .array(

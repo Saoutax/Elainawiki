@@ -1,0 +1,5 @@
+{
+  "default": true,
+  "rights": ["rollback"],
+  "dependencies": ["mediawiki.api", "ext.gadget.site-lib", "ext.gadget.libOOUIDialog"]
+}

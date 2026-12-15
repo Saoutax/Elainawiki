@@ -17,7 +17,7 @@ export interface DeployOptions {
 
 const DEFINITION_PATHSPECS = [
     'src/gadgets/Gadgets-definition-list.yaml',
-    ':(glob)src/gadgets/*/definition.yaml',
+    ':(glob)src/gadgets/*/definition.json',
 ];
 
 const inferFallbackPaths = (title: string): string[] => {

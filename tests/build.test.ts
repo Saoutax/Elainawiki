@@ -70,26 +70,17 @@ describe('gadget discovery', () => {
     it('rejects enabled unlisted gadgets but allows disabled unlisted gadgets', async () => {
         const gadgets = join(root, 'gadgets');
         const unlisted = join(gadgets, 'Unlisted');
-        const definition = join(unlisted, 'definition.yaml');
+        const definition = join(unlisted, 'definition.json');
         Object.assign(PATHS, { gadgets });
         await mkdir(unlisted, { recursive: true });
         await writeFile(join(gadgets, 'Gadgets-definition-list.yaml'), '[]');
         await writeFile(join(unlisted, 'Gadget-Unlisted.js'), '/* fixture */');
-        const options = [
-            'ResourceLoader: true',
-            'hidden: false',
-            'default: false',
-            'type: general',
-            'rights: []',
-            'dependencies: []',
-            'files: [Unlisted.js]',
-        ].join('\n');
-
-        await writeFile(definition, `${options}\nenable: true\n`);
+        const options = { files: ['Unlisted.js'] };
+        await writeFile(definition, JSON.stringify(options));
         await expect(resolveGadgetBuildPlan()).rejects.toThrow(
             'Enabled gadget "Unlisted" is not listed',
         );
-        await writeFile(definition, `${options}\nenable: false\n`);
+        await writeFile(definition, JSON.stringify({ ...options, enable: false }));
         await expect(resolveGadgetBuildPlan()).resolves.toMatchObject({
             enabledGadgets: [],
             totalCount: 1,
@@ -97,7 +88,7 @@ describe('gadget discovery', () => {
     });
 });
 
-const writeIndexFixture = async (options = ''): Promise<string> => {
+const writeIndexFixture = async (options: object = {}): Promise<string> => {
     const gadgets = join(root, 'gadgets');
     const dir = join(gadgets, 'sample-gadget');
     Object.assign(PATHS, { gadgets });
@@ -106,23 +97,30 @@ const writeIndexFixture = async (options = ''): Promise<string> => {
         join(gadgets, 'Gadgets-definition-list.yaml'),
         '- section: Test\n  gadgets: [sample-gadget]\n',
     );
-    await writeFile(
-        join(dir, 'definition.yaml'),
-        [
-            'ResourceLoader: true',
-            'hidden: false',
-            'default: false',
-            'type: general',
-            'rights: []',
-            'dependencies: []',
-            'enable: true',
-            options,
-        ].join('\n'),
-    );
+    await writeFile(join(dir, 'definition.json'), JSON.stringify(options));
     return dir;
 };
 
 describe('conventional gadget entry points', () => {
+    it('applies defaults to a sparse definition and keeps explicit rights', async () => {
+        const dir = await writeIndexFixture({ rights: ['rollback'] });
+        await writeFile(join(dir, 'index.ts'), '');
+        const plan = await resolveGadgetBuildPlan();
+        expect(plan.definitionText).toContain(
+            '* sample-gadget[ResourceLoader|type=general|rights=rollback]|sample-gadget.js',
+        );
+    });
+
+    it.each([{ enabled: true }, { enable: 'true' }])(
+        'rejects invalid JSON options %j',
+        async options => {
+            await writeIndexFixture(options);
+            await expect(resolveGadgetBuildPlan()).rejects.toThrow(
+                '[Gadget:sample-gadget] Invalid definition',
+            );
+        },
+    );
+
     it('derives the published names from the directory, with stylesheet first by default', async () => {
         const dir = await writeIndexFixture();
         await writeFile(join(dir, 'index.ts'), '');
@@ -137,7 +135,7 @@ describe('conventional gadget entry points', () => {
     });
 
     it('supports plain JavaScript and an explicit script-first resource order', async () => {
-        const dir = await writeIndexFixture('entryOrder: script-first');
+        const dir = await writeIndexFixture({ entryOrder: 'script-first' });
         await writeFile(join(dir, 'index.js'), '');
         await writeFile(join(dir, 'index.css'), '');
         const plan = await resolveGadgetBuildPlan();
@@ -154,7 +152,7 @@ describe('conventional gadget entry points', () => {
     });
 
     it('preserves the explicit list for legacy gadgets', async () => {
-        const dir = await writeIndexFixture('files: [legacy.js]');
+        const dir = await writeIndexFixture({ files: ['legacy.js'] });
         await writeFile(join(dir, 'Gadget-legacy.ts'), '');
         await writeFile(join(dir, 'index.js'), '');
         const plan = await resolveGadgetBuildPlan();

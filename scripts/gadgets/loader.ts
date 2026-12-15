@@ -28,7 +28,7 @@ export interface GadgetBuildPlan {
 }
 
 /**
- * Resolve every file declared in `definition.yaml` to a unique existing source file.
+ * Resolve every file declared in `definition.json` to a unique existing source file.
  */
 const resolveGadgetSourceFiles = (
     name: string,
@@ -100,7 +100,7 @@ const loadAllGadgets = async (): Promise<ResolvedGadget[]> => {
             const dirPath = join(PATHS.gadgets, name);
 
             try {
-                const raw = load(await readFile(join(dirPath, 'definition.yaml'), 'utf8'));
+                const raw = JSON.parse(await readFile(join(dirPath, 'definition.json'), 'utf8'));
                 const {
                     enable,
                     files,
