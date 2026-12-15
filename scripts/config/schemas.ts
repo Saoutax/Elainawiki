@@ -52,7 +52,6 @@ export const GadgetListSchema = z.array(
  * Schema for deployment environment variables.
  */
 export const DeployEnvSchema = z.object({
-    USERAGENT: z.string().min(1, 'USERAGENT is required'),
     PASSWORD: z.string().min(1, 'PASSWORD is required'),
 });
 
