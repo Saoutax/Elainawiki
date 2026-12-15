@@ -1,9 +1,7 @@
 import process from 'node:process';
 import { defineCommand, runMain } from 'citty';
 import { consola } from 'consola';
-import { buildAll } from './bundler';
-import { resolveGadgetBuildPlan } from './gadgets/loader';
-import { collectHtmlEntries } from './html/render';
+import { buildAll, planBuild } from './bundler';
 import { deploy } from './wiki/deploy';
 
 const validateCommand = defineCommand({
@@ -12,12 +10,9 @@ const validateCommand = defineCommand({
         description: 'Validate gadget definitions, section list, and source files',
     },
     run: async () => {
-        const [{ enabledGadgets, totalCount }, htmlEntries] = await Promise.all([
-            resolveGadgetBuildPlan(),
-            collectHtmlEntries(),
-        ]);
+        const { gadgetCount, totalCount, htmlCount } = await planBuild();
         consola.success(
-            `Validated ${totalCount} gadgets (${enabledGadgets.length} enabled, ${totalCount - enabledGadgets.length} disabled) and ${htmlEntries.length} HTML pages.`,
+            `Validated ${totalCount} gadgets (${gadgetCount} enabled, ${totalCount - gadgetCount} disabled) and ${htmlCount} HTML pages.`,
         );
     },
 });

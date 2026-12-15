@@ -123,17 +123,15 @@ const gadgetFileKind = (filename: string): BuildTask['kind'] => {
     return filename.endsWith('.json') ? 'json' : 'script';
 };
 
-/**
- * Build all enabled gadgets and global styles into a staging directory,
- * then publish to `dist/` with rollback on failure and return in-memory page contents.
- */
-export const buildAll = async (): Promise<BuildResult> => {
-    const start = performance.now();
-    const [{ definitionText, enabledGadgets }, globalTasks, htmlEntries] = await Promise.all([
-        resolveGadgetBuildPlan(),
-        collectGlobalTasks(),
-        collectHtmlEntries(),
-    ]);
+export const planBuild = async (): Promise<{
+    definitionText: string;
+    gadgetCount: number;
+    totalCount: number;
+    htmlCount: number;
+    allTasks: BuildTask[];
+}> => {
+    const [{ definitionText, enabledGadgets, totalCount }, globalTasks, htmlEntries] =
+        await Promise.all([resolveGadgetBuildPlan(), collectGlobalTasks(), collectHtmlEntries()]);
 
     const gadgetTasks: BuildTask[] = enabledGadgets.flatMap(gadget =>
         gadget.resolvedFiles.map(({ srcFile, outName }) => ({
@@ -154,6 +152,22 @@ export const buildAll = async (): Promise<BuildResult> => {
     const allTasks = [...gadgetTasks, ...globalTasks, ...htmlTasks];
     assertNoDuplicateTasks(allTasks);
 
+    return {
+        definitionText,
+        gadgetCount: enabledGadgets.length,
+        totalCount,
+        htmlCount: htmlEntries.length,
+        allTasks,
+    };
+};
+
+/**
+ * Build all enabled gadgets and global styles into a staging directory,
+ * then publish to `dist/` with rollback on failure and return in-memory page contents.
+ */
+export const buildAll = async (): Promise<BuildResult> => {
+    const start = performance.now();
+    const { definitionText, gadgetCount, allTasks } = await planBuild();
     const stagingDir = await mkdtemp(`${PATHS.dist}.tmp-`);
 
     try {
@@ -191,7 +205,9 @@ export const buildAll = async (): Promise<BuildResult> => {
             ),
         };
         const contentModelsByTitle = Object.fromEntries(
-            htmlTasks.map(({ pageTitle }) => [pageTitle, 'html'] as const),
+            allTasks.flatMap(({ pageTitle, kind }) =>
+                kind === 'html' ? [[pageTitle, 'html'] as const] : [],
+            ),
         );
         await writeFile(
             join(stagingDir, 'manifest.json'),
@@ -202,14 +218,14 @@ export const buildAll = async (): Promise<BuildResult> => {
 
         const elapsed = Math.round(performance.now() - start);
         consola.success(
-            `Built ${enabledGadgets.length} gadgets and ${allTasks.length} files in ${elapsed}ms`,
+            `Built ${gadgetCount} gadgets and ${allTasks.length} files in ${elapsed}ms`,
         );
 
         return {
             pages,
             sourcePathsByTitle,
             contentModelsByTitle,
-            gadgetCount: enabledGadgets.length,
+            gadgetCount,
             fileCount: allTasks.length,
         };
     } finally {
