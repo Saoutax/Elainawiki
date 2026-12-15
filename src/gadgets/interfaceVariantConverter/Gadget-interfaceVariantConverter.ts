@@ -1,3 +1,5 @@
+import { prepareVariantSave } from './variant-save.js';
+
 declare global {
     interface Window {
         lr_aivc?: Partial<AivcConfig>;
@@ -288,6 +290,7 @@ $(() =>
             private noteTAParams!: OO.ui.TextInputWidget;
             private occCheckbox!: OO.ui.CheckboxInputWidget;
             private stackLayout!: OO.ui.StackLayout;
+            private savePreview?: Awaited<ReturnType<typeof prepareVariantSave>>;
             private textInputs: Record<string, OO.ui.MultilineTextInputWidget> = {};
 
             constructor({ data, ...config }: AivcDialogConfig) {
@@ -390,6 +393,34 @@ $(() =>
 
                         this.textInputs = {};
                         this.confirmPanel.$element.empty();
+                        const targets = [
+                            ...this.config.main.map(variant => ({
+                                title: variantPage(variant),
+                                source: variant,
+                                summary: `自动转换自[[${wgPageName}]]`,
+                            })),
+                            ...Object.entries(this.config.dependent).map(([variant, parent]) => ({
+                                title: variantPage(variant),
+                                source: parent,
+                                summary: `自动转换自[[${wgPageName}]]（同步${parent}）`,
+                            })),
+                        ];
+                        try {
+                            this.savePreview = await prepareVariantSave(
+                                api,
+                                targets,
+                                wgUserName ?? undefined,
+                                this.config.watchlist,
+                            );
+                        } catch (error) {
+                            console.error('[VariantConverter] Cannot read target revisions', error);
+                            throw new OO.ui.Error(
+                                wgULS(
+                                    '无法读取目标页面版本，未生成预览。',
+                                    '無法讀取目標頁面版本，未產生預覽。',
+                                ),
+                            );
+                        }
                         await this.#getVariants(this.ogText.getValue());
                         this.#switchTo('confirm', this.confirmPanel);
                     },
@@ -399,7 +430,18 @@ $(() =>
                     },
 
                     submit: async () => {
-                        await this.#saveChanges();
+                        if (!this.savePreview) {
+                            throw new OO.ui.Error(wgULS('请先生成预览。', '請先產生預覽。'));
+                        }
+                        const failures = await this.savePreview(source =>
+                            this.textInputs[source]?.getValue(),
+                        );
+                        if (failures.length) {
+                            console.warn('[VariantConverter] Failed edits', failures);
+                            throw new OO.ui.Error(
+                                `${wgULS('未保存的页面（已成功的页面不会重复提交）：', '未儲存的頁面（已成功的頁面不會重複送出）：')}${failures.map(({ title }) => title).join('、')}`,
+                            );
+                        }
                         this.close({ action });
                         mw.notify('保存成功！', {
                             title: wgULS('自动繁简转换工具', '自動繁簡轉換工具'),
@@ -568,43 +610,6 @@ $(() =>
                     REGEXP.noOCC,
                     (_, i: string) => `<!--noOCC-->${occMappings[Number(i)] ?? ''}<!--/noOCC-->`,
                 );
-            }
-
-            async #saveChanges(): Promise<void> {
-                const editParams = (title: string, text: string, summary: string) => ({
-                    action: 'edit',
-                    assertuser: wgUserName ?? undefined,
-                    title,
-                    text,
-                    summary,
-                    tags: 'VariantConverter|Automation tool',
-                    watchlist: this.config.watchlist,
-                });
-
-                const mainEdits = this.config.main.map(variant =>
-                    api.postWithToken(
-                        'csrf',
-                        editParams(
-                            variantPage(variant),
-                            this.textInputs[variant]?.getValue() ?? '',
-                            `自动转换自[[${wgPageName}]]`,
-                        ),
-                    ),
-                );
-
-                const depEdits = Object.entries(this.config.dependent).map(([variant, parent]) =>
-                    api.postWithToken(
-                        'csrf',
-                        editParams(
-                            variantPage(variant),
-                            this.textInputs[parent]?.getValue() ?? '',
-                            `自动转换自[[${wgPageName}]]（同步${parent}）`,
-                        ),
-                    ),
-                );
-
-                const results = await Promise.allSettled([...mainEdits, ...depEdits]);
-                console.log('[VariantConverter] Saved changes', results);
             }
         }
 
