@@ -44,7 +44,7 @@ export const publishBuild = async (stagingDir: string, distDir: string): Promise
                     throw new AggregateError(
                         [error, rollbackError],
                         `Could not publish or restore the build. The previous build is at ${backupDir}.`,
-                        { cause: error },
+                        { cause: rollbackError },
                     );
                 }
             }
