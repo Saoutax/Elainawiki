@@ -1,2 +1,2 @@
 dependencies = ["mediawiki.user", "mediawiki.util", "user.options"]
-files = ["Gadget-popups.js", "Gadget-popups.css"]
+entryOrder = "script-first"
