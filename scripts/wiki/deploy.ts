@@ -36,6 +36,7 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
     const currentHashes = hashPages(pages);
 
     const envResult = DeployEnvSchema.safeParse({
+        USERAGENT: process.env.USERAGENT,
         PASSWORD: process.env.PASSWORD,
     });
 

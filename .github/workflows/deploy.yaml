@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 
 env:
+  USERAGENT: ${{ secrets.USERAGENT }}
   PASSWORD: ${{ secrets.PASSWORD }}
 
 concurrency:

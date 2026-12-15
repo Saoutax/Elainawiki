@@ -24,7 +24,6 @@ export const PROTECTED_PAGES: ReadonlySet<string> = new Set([
 export const WIKI_CONFIG = {
     apiUrl: 'https://elaina.miraheze.org/w/api.php',
     username: 'MisakaNetwork@MisakaNetwork',
-    userAgent: 'Elainawiki-Deploy/1.0 (https://github.com/Saoutax/Elainawiki)',
     maxRetries: 20,
 } as const;
 

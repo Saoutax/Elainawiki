@@ -69,7 +69,7 @@ const runBounded = async <T extends { title: string }>(
 export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
     const bot = await Mwn.init({
         apiUrl: WIKI_CONFIG.apiUrl,
-        userAgent: WIKI_CONFIG.userAgent,
+        userAgent: env.USERAGENT,
         username: WIKI_CONFIG.username,
         password: env.PASSWORD,
         maxRetries: WIKI_CONFIG.maxRetries,
