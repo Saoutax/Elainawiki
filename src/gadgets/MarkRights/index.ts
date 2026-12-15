@@ -28,7 +28,7 @@
             color: '#f55b42',
             name: '界面管理员',
         },
-        patoller: { label: '巡', color: '#f77f38', name: '巡查员' },
+        patroller: { label: '巡', color: '#f77f38', name: '巡查员' },
         autoreviewer: { label: '免', color: '#1aa179', name: '巡查豁免者' },
         bot: { label: '机', color: '#1e88e5', name: '机器人' },
         flood: { label: '机', color: '#1e88e5', name: '机器用户' },
