@@ -136,6 +136,11 @@ export const resolveGadgetBuildPlan = async (): Promise<GadgetBuildPlan> => {
 
     for (const def of definitions) {
         if (!listedNames.has(def.name)) {
+            if (def.enable) {
+                throw new Error(
+                    `[Gadgets-definition-list.yaml] Enabled gadget "${def.name}" is not listed`,
+                );
+            }
             consola.warn(`Gadget "${def.name}" is not listed in Gadgets-definition-list.yaml`);
         }
     }

@@ -1,9 +1,10 @@
-import { glob, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { glob, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import process from 'node:process';
 import { consola } from 'consola';
 import { MEDIAWIKI, PATHS } from '../config/constants';
 import { resolveGadgetBuildPlan } from '../gadgets/loader';
+import { publishBuild } from './publish';
 import { bundleScript } from './script';
 import { bundleStyle } from './style';
 import { wrapCode } from './wrap';
@@ -106,7 +107,7 @@ const executeTask = async (
 
 /**
  * Build all enabled gadgets and global styles into a staging directory,
- * then promote atomically to `dist/` and return in-memory page contents.
+ * then publish to `dist/` with rollback on failure and return in-memory page contents.
  */
 export const buildAll = async (): Promise<BuildResult> => {
     const start = performance.now();
@@ -125,15 +126,19 @@ export const buildAll = async (): Promise<BuildResult> => {
     const allTasks = [...gadgetTasks, ...globalTasks];
     assertNoDuplicateTasks(allTasks);
 
-    const stagingName = `.tmp-${process.pid}`;
-    const stagingDir = join(PATHS.dist, stagingName);
-    await rm(stagingDir, { recursive: true, force: true });
+    const stagingDir = await mkdtemp(`${PATHS.dist}.tmp-`);
 
     try {
         await mkdir(join(stagingDir, 'gadgets'), { recursive: true });
         await writeFile(join(stagingDir, 'gadgets', 'Gadgets-definition'), definitionText);
 
-        const results = await Promise.all(allTasks.map(task => executeTask(stagingDir, task)));
+        const tasks = await Promise.allSettled(allTasks.map(task => executeTask(stagingDir, task)));
+        const results = tasks.map(task => {
+            if (task.status === 'rejected') {
+                throw task.reason;
+            }
+            return task.value;
+        });
 
         const pages: Record<string, string> = {
             [MEDIAWIKI.gadgetsDefinition]: definitionText.trim(),
@@ -153,18 +158,7 @@ export const buildAll = async (): Promise<BuildResult> => {
             JSON.stringify({ sourcePathsByTitle }, null, 2),
         );
 
-        const existingEntries = await readdir(PATHS.dist);
-        await Promise.all(
-            existingEntries
-                .filter(entry => !entry.startsWith('.tmp-'))
-                .map(entry => rm(join(PATHS.dist, entry), { recursive: true, force: true })),
-        );
-
-        const stagedEntries = await readdir(stagingDir);
-        await Promise.all(
-            stagedEntries.map(entry => rename(join(stagingDir, entry), join(PATHS.dist, entry))),
-        );
-        await rm(stagingDir, { recursive: true, force: true });
+        await publishBuild(stagingDir, PATHS.dist);
 
         const elapsed = Math.round(performance.now() - start);
         consola.success(
@@ -177,8 +171,7 @@ export const buildAll = async (): Promise<BuildResult> => {
             gadgetCount: enabledGadgets.length,
             fileCount: allTasks.length,
         };
-    } catch (error) {
+    } finally {
         await rm(stagingDir, { recursive: true, force: true });
-        throw error;
     }
 };
