@@ -39,14 +39,14 @@
     const cache = new Map<string, CacheEntry>();
     const CACHE_TTL = 5 * 60 * 1000;
 
-    const getUserGroups = async (usernames: string[]): Promise<Record<string, string[]>> => {
+    const getUserGroups = async (usernames: string[]): Promise<Map<string, string[]>> => {
         const uncached: string[] = [];
-        const result: Record<string, string[]> = {};
+        const result = new Map<string, string[]>();
 
         for (const name of usernames) {
             const entry = cache.get(name);
             if (entry && Date.now() - entry.ts < CACHE_TTL) {
-                result[name] = entry.groups;
+                result.set(name, entry.groups);
             } else {
                 uncached.push(name);
             }
@@ -56,24 +56,27 @@
             return result;
         }
 
-        try {
-            const data = (await new mw.Api().get({
-                action: 'query',
-                list: 'users',
-                ususers: uncached.join('|'),
-                usprop: 'groups',
-                formatversion: 2,
-            })) as UserQueryResponse;
+        for (let offset = 0; offset < uncached.length; offset += 50) {
+            try {
+                const data = (await new mw.Api().get({
+                    action: 'query',
+                    list: 'users',
+                    ususers: uncached.slice(offset, offset + 50).join('|'),
+                    usprop: 'groups',
+                    formatversion: 2,
+                })) as UserQueryResponse;
 
-            for (const user of data.query?.users ?? []) {
-                if (!user.missing && user.groups) {
-                    const groups = user.groups.filter(g => USER_GROUPS[g]);
-                    result[user.name!] = groups;
-                    cache.set(user.name!, { groups, ts: Date.now() });
+                for (const user of data.query?.users ?? []) {
+                    if (user.name && (user.missing || user.groups)) {
+                        const groups =
+                            user.groups?.filter(g => Object.hasOwn(USER_GROUPS, g)) ?? [];
+                        result.set(user.name, groups);
+                        cache.set(user.name, { groups, ts: Date.now() });
+                    }
                 }
+            } catch (error) {
+                console.warn('获取用户组信息失败:', error);
             }
-        } catch (error) {
-            console.warn('获取用户组信息失败:', error);
         }
 
         return result;
@@ -118,13 +121,16 @@
         const linkMap = new Map<string, HTMLAnchorElement[]>();
 
         for (const link of links) {
-            link.dataset.gp = '1';
             let name = '';
 
             if (link.classList.contains('mw-userlink')) {
                 const m = link.getAttribute('href')?.match(/User:([^/?#]+)/);
                 if (m?.[1]) {
-                    name = decodeURIComponent(m[1]).replace(/_/g, ' ');
+                    try {
+                        name = decodeURIComponent(m[1]).replace(/_/g, ' ');
+                    } catch {
+                        continue;
+                    }
                 }
             } else {
                 name = link.textContent.trim();
@@ -142,35 +148,53 @@
         const groups = await getUserGroups(Array.from(linkMap.keys()));
 
         for (const [name, userLinks] of Array.from(linkMap)) {
-            const indicator = createIndicator(groups[name] ?? []);
-            if (!indicator) {
+            const resolved = groups.get(name);
+            if (!resolved) {
                 continue;
             }
+            const indicator = createIndicator(resolved);
             for (const link of userLinks) {
-                if (link.nextElementSibling?.tagName !== 'SUP') {
+                link.dataset.gp = '1';
+                if (indicator && link.nextElementSibling?.tagName !== 'SUP') {
                     link.after(indicator.cloneNode(true));
                 }
             }
         }
     };
 
-    const init = (): void => {
-        void processUserLinks();
-
-        new MutationObserver(mutations => {
-            if (
-                mutations.some(m =>
-                    Array.from(m.addedNodes).some(
-                        n =>
-                            n instanceof Element &&
-                            Boolean(n.querySelector('.mw-userlink, .plainlinks .userlink')),
-                    ),
-                )
-            ) {
-                setTimeout(() => void processUserLinks(), 100);
+    const selector = '.mw-userlink, .plainlinks .userlink';
+    let pending = false;
+    let running = false;
+    const schedule = (): void => {
+        pending = true;
+        if (running) {
+            return;
+        }
+        running = true;
+        void (async () => {
+            try {
+                while (pending) {
+                    pending = false;
+                    await processUserLinks();
+                }
+            } finally {
+                running = false;
             }
-        }).observe(document.body, { childList: true, subtree: true });
+        })();
     };
 
-    init();
+    new MutationObserver(mutations => {
+        if (
+            mutations.some(m =>
+                Array.from(m.addedNodes).some(
+                    node =>
+                        node instanceof Element &&
+                        (node.matches(selector) || node.querySelector(selector)),
+                ),
+            )
+        ) {
+            schedule();
+        }
+    }).observe(document.body, { childList: true, subtree: true });
+    schedule();
 })();
