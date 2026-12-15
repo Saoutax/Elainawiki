@@ -76,20 +76,29 @@ export const loadDistArtifacts = async (): Promise<DistArtifacts> => {
         }),
     );
 
-    let sourcePathsByTitle: Record<string, string[]> = {};
-    if (existsSync(PATHS.manifest)) {
-        const raw = z
-            .object({
-                sourcePathsByTitle: z.record(z.string(), z.array(z.string())).optional(),
-            })
-            .parse(JSON.parse(await readFile(PATHS.manifest, 'utf8')));
-        sourcePathsByTitle = raw.sourcePathsByTitle ?? {};
-    }
+    const { sourcePathsByTitle } = z
+        .object({ sourcePathsByTitle: z.record(z.string(), z.array(z.string()).min(1)) })
+        .parse(JSON.parse(await readFile(PATHS.manifest, 'utf8')));
+    validateDistTitles(
+        entries.map(([title]) => title),
+        Object.keys(sourcePathsByTitle),
+    );
 
     return {
         pages: Object.fromEntries(entries),
         sourcePathsByTitle,
     };
+};
+
+export const validateDistTitles = (actual: string[], expected: string[]): void => {
+    const titles = new Set(actual);
+    if (
+        titles.size !== actual.length ||
+        titles.size !== expected.length ||
+        expected.some(title => !titles.has(title))
+    ) {
+        throw new Error('dist/ files do not exactly match the deployment manifest. Rebuild first.');
+    }
 };
 
 /**

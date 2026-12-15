@@ -1,9 +1,8 @@
-import { consola } from 'consola';
 import { Mwn } from 'mwn';
 import { z } from 'zod';
 import { MEDIAWIKI, WIKI_CONFIG } from '../config/constants';
 import type { DeployEnv } from '../config/schemas';
-import type { DeployUpdateItem } from './diff';
+import { type DeployUpdateItem, sha256 } from './diff';
 
 export interface DeploySaveTask extends DeployUpdateItem {
     summary: string;
@@ -11,6 +10,7 @@ export interface DeploySaveTask extends DeployUpdateItem {
 
 export interface DeployDeleteTask {
     title: string;
+    expectedHash: string;
     summary: string;
 }
 
@@ -63,6 +63,21 @@ const runBounded = async <T extends { title: string }>(
     return { succeeded, failures };
 };
 
+export const verifyRetiredRevision = (
+    expectedHash: string,
+    content: string | undefined,
+    revision: number | undefined,
+): number => {
+    if (
+        revision === undefined ||
+        content === undefined ||
+        sha256(content.trim()) !== expectedHash
+    ) {
+        throw new Error('Current page differs from its deployed content; manual review required.');
+    }
+    return revision;
+};
+
 /**
  * Initialize an authenticated `Mwn` client with validated credentials.
  */
@@ -97,25 +112,43 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
         };
     };
 
+    const readRetiredRevision = async ({
+        title,
+        expectedHash,
+    }: DeployDeleteTask): Promise<number | undefined> => {
+        const page = await bot.read(title, { rvprop: ['ids', 'content'] });
+        if ('missing' in page) {
+            return undefined;
+        }
+        const revision = page.revisions?.[0];
+        return verifyRetiredRevision(expectedHash, revision?.content, revision?.revid);
+    };
+
     const deletePages = async (items: DeployDeleteTask[]): Promise<BatchResult> => {
-        const result = await runBounded(items, DEFAULT_CONCURRENCY, async ({ title, summary }) => {
-            try {
-                await bot.delete(title, summary, { tags: 'Bot' });
-            } catch (error) {
-                const code =
-                    typeof error === 'object' && error !== null && 'code' in error
-                        ? error.code
-                        : undefined;
-                if (code === 'missingtitle') {
-                    consola.warn(`Page ${title} was already missing on wiki, skipping delete.`);
+        const revisions = new Map<string, number | undefined>();
+        const checked = await runBounded(items, DEFAULT_CONCURRENCY, async item => {
+            revisions.set(item.title, await readRetiredRevision(item));
+        });
+        const result = await runBounded(
+            items.filter(item => revisions.has(item.title)),
+            DEFAULT_CONCURRENCY,
+            async item => {
+                const current = await readRetiredRevision(item);
+                if (current === undefined) {
                     return;
                 }
-                throw error;
-            }
-        });
+                if (current !== revisions.get(item.title)) {
+                    throw new Error(
+                        'Revision changed after deletion preflight; manual review required.',
+                    );
+                }
+                // MediaWiki deletion does not offer an atomic base revision check.
+                await bot.delete(item.title, item.summary, { tags: 'Bot' });
+            },
+        );
         return {
             succeeded: result.succeeded,
-            failures: result.failures.map(msg => `delete ${msg}`),
+            failures: [...checked.failures, ...result.failures].map(msg => `delete ${msg}`),
         };
     };
 
