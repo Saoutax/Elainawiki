@@ -1,5 +1,6 @@
 import { consola } from 'consola';
 import { config as loadDotenv } from 'dotenv';
+import { simpleGit } from 'simple-git';
 import { ZodError } from 'zod';
 import { buildAll } from '../bundler';
 import { MEDIAWIKI, PROTECTED_PAGES } from '../config/constants';
@@ -29,6 +30,13 @@ const inferFallbackPaths = (title: string): string[] => {
     return ['src/global'];
 };
 
+export const requireCurrentMain = (ref: string | undefined, head: string, remote: string): void => {
+    const upstream = remote.trim().split(/\s+/u);
+    if (ref !== 'refs/heads/main' || upstream[1] !== ref || head !== upstream[0]) {
+        throw new Error('Deployment requires the current main commit.');
+    }
+};
+
 export const deploy = async (options: DeployOptions = {}): Promise<void> => {
     loadDotenv({ quiet: true });
     const artifacts = options.skipBuild ? await loadDistArtifacts() : await buildAll();
@@ -55,7 +63,7 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
         throw new Error(`Missing or invalid deployment credentials: ${detail}`);
     }
 
-    const allowDelete = options.allowDelete ?? true;
+    const allowDelete = !options.skipBuild && (options.allowDelete ?? true);
     const client = await createWikiClient(envResult.data);
     const oldState = await client.fetchDeploymentState();
     const { toUpdate, toDelete } = diffDeploy(oldState, currentHashes, allowDelete);
@@ -78,6 +86,7 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
     const deleteTasks = await Promise.all(
         toDelete.map(async title => ({
             title,
+            expectedHash: oldState[title] ?? '',
             summary: await gitResolver.getSummaryForPaths(inferFallbackPaths(title)),
         })),
     );
@@ -94,6 +103,15 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
     if (options.dryRun) {
         consola.info('Dry-run mode enabled, no changes were pushed to the wiki.');
         return;
+    }
+
+    if (process.env.GITHUB_ACTIONS === 'true') {
+        const git = simpleGit();
+        requireCurrentMain(
+            process.env.GITHUB_REF,
+            (await git.revparse(['HEAD'])).trim(),
+            await git.listRemote(['--exit-code', 'origin', 'refs/heads/main']),
+        );
     }
 
     const nextState: Record<string, string> = { ...oldState };
