@@ -1,0 +1,3 @@
+[[schemas]]
+path = ".vscode/schemas/gadget-definition.json"
+include = ["src/gadgets/*/definition.toml"]

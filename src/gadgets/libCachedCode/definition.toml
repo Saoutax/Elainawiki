@@ -1,0 +1,2 @@
+hidden = true
+dependencies = ["ext.gadget.LocalObjectStorage"]

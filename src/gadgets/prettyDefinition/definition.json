@@ -1,7 +1,0 @@
-{
-  "default": true,
-  "namespaces": [8],
-  "contentModels": ["wikitext"],
-  "dependencies": ["mediawiki.util"],
-  "entryOrder": "script-first"
-}

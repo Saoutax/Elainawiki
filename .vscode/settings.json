@@ -1,11 +1,5 @@
 {
   "yaml.schemas": {
     "./.vscode/schemas/gadgets-definition-list.json": "src/gadgets/Gadgets-definition-list.yaml"
-  },
-  "json.schemas": [
-    {
-      "fileMatch": ["/src/gadgets/*/definition.json"],
-      "url": "./.vscode/schemas/gadget-definition.json"
-    }
-  ]
+  }
 }

@@ -1,4 +1,0 @@
-{
-  "hidden": true,
-  "dependencies": ["mediawiki.util", "ext.gadget.libCachedCode"]
-}

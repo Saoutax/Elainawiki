@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { stringify } from 'smol-toml';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { publishBuild } from '../scripts/bundler/publish';
 import { PATHS } from '../scripts/config/constants';
@@ -70,17 +71,17 @@ describe('gadget discovery', () => {
     it('rejects enabled unlisted gadgets but allows disabled unlisted gadgets', async () => {
         const gadgets = join(root, 'gadgets');
         const unlisted = join(gadgets, 'Unlisted');
-        const definition = join(unlisted, 'definition.json');
+        const definition = join(unlisted, 'definition.toml');
         Object.assign(PATHS, { gadgets });
         await mkdir(unlisted, { recursive: true });
         await writeFile(join(gadgets, 'Gadgets-definition-list.yaml'), '[]');
         await writeFile(join(unlisted, 'Gadget-Unlisted.js'), '/* fixture */');
         const options = { files: ['Unlisted.js'] };
-        await writeFile(definition, JSON.stringify(options));
+        await writeFile(definition, stringify(options));
         await expect(resolveGadgetBuildPlan()).rejects.toThrow(
             'Enabled gadget "Unlisted" is not listed',
         );
-        await writeFile(definition, JSON.stringify({ ...options, enable: false }));
+        await writeFile(definition, stringify({ ...options, enable: false }));
         await expect(resolveGadgetBuildPlan()).resolves.toMatchObject({
             enabledGadgets: [],
             totalCount: 1,
@@ -88,7 +89,7 @@ describe('gadget discovery', () => {
     });
 });
 
-const writeIndexFixture = async (options: object = {}): Promise<string> => {
+const writeIndexFixture = async (options: Parameters<typeof stringify>[0] = {}): Promise<string> => {
     const gadgets = join(root, 'gadgets');
     const dir = join(gadgets, 'sample-gadget');
     Object.assign(PATHS, { gadgets });
@@ -97,7 +98,7 @@ const writeIndexFixture = async (options: object = {}): Promise<string> => {
         join(gadgets, 'Gadgets-definition-list.yaml'),
         '- section: Test\n  gadgets: [sample-gadget]\n',
     );
-    await writeFile(join(dir, 'definition.json'), JSON.stringify(options));
+    await writeFile(join(dir, 'definition.toml'), stringify(options));
     return dir;
 };
 
@@ -112,7 +113,7 @@ describe('conventional gadget entry points', () => {
     });
 
     it.each([{ enabled: true }, { enable: 'true' }])(
-        'rejects invalid JSON options %j',
+        'rejects invalid TOML options %j',
         async options => {
             await writeIndexFixture(options);
             await expect(resolveGadgetBuildPlan()).rejects.toThrow(
@@ -120,6 +121,14 @@ describe('conventional gadget entry points', () => {
             );
         },
     );
+
+    it('rejects malformed TOML', async () => {
+        const dir = await writeIndexFixture();
+        await writeFile(join(dir, 'definition.toml'), 'rights = [');
+        await expect(resolveGadgetBuildPlan()).rejects.toThrow(
+            '[Gadget:sample-gadget] Invalid definition',
+        );
+    });
 
     it('derives the published names from the directory, with stylesheet first by default', async () => {
         const dir = await writeIndexFixture();

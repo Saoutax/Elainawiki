@@ -3,6 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { consola } from 'consola';
 import { load } from 'js-yaml';
+import { parse } from 'smol-toml';
 import { ZodError } from 'zod';
 import { PATHS } from '../config/constants';
 import {
@@ -28,7 +29,7 @@ export interface GadgetBuildPlan {
 }
 
 /**
- * Resolve every file declared in `definition.json` to a unique existing source file.
+ * Resolve every file declared in `definition.toml` to a unique existing source file.
  */
 const resolveGadgetSourceFiles = (
     name: string,
@@ -100,7 +101,7 @@ const loadAllGadgets = async (): Promise<ResolvedGadget[]> => {
             const dirPath = join(PATHS.gadgets, name);
 
             try {
-                const raw = JSON.parse(await readFile(join(dirPath, 'definition.json'), 'utf8'));
+                const raw = parse(await readFile(join(dirPath, 'definition.toml'), 'utf8'));
                 const {
                     enable,
                     files,

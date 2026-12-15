@@ -1,8 +1,8 @@
 import { z, type ZodError } from 'zod';
 
 /**
- * Schema for an individual gadget's `definition.json` file.
- * Mirrors `.vscode/schemas/gadget-definition.json`.
+ * Schema for an individual gadget's `definition.toml` file.
+ * Mirrors `.vscode/schemas/gadget-definition.toml`.
  */
 export const GadgetDefinitionSchema = z
     .object({
