@@ -51,7 +51,7 @@ it('splits requests, retries failed links on additions, and handles the added an
             get = get;
         },
     });
-    await import('../src/gadgets/MarkRights/Gadget-MarkRights');
+    await import('../src/gadgets/MarkRights/index');
     await vi.waitFor(() => expect(links[50]?.dataset.gp).toBe('1'));
     expect(get.mock.calls.map(([params]) => params.ususers.split('|').length)).toEqual([50, 1]);
     expect(links[0]?.dataset.gp).toBeUndefined();

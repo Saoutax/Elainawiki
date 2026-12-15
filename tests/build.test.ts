@@ -96,3 +96,70 @@ describe('gadget discovery', () => {
         });
     });
 });
+
+const writeIndexFixture = async (options = ''): Promise<string> => {
+    const gadgets = join(root, 'gadgets');
+    const dir = join(gadgets, 'sample-gadget');
+    Object.assign(PATHS, { gadgets });
+    await mkdir(dir, { recursive: true });
+    await writeFile(
+        join(gadgets, 'Gadgets-definition-list.yaml'),
+        '- section: Test\n  gadgets: [sample-gadget]\n',
+    );
+    await writeFile(
+        join(dir, 'definition.yaml'),
+        [
+            'ResourceLoader: true',
+            'hidden: false',
+            'default: false',
+            'type: general',
+            'rights: []',
+            'dependencies: []',
+            'enable: true',
+            options,
+        ].join('\n'),
+    );
+    return dir;
+};
+
+describe('conventional gadget entry points', () => {
+    it('derives the published names from the directory, with stylesheet first by default', async () => {
+        const dir = await writeIndexFixture();
+        await writeFile(join(dir, 'index.ts'), '');
+        await writeFile(join(dir, 'index.css'), '');
+        await writeFile(join(dir, 'helper.ts'), '');
+        const plan = await resolveGadgetBuildPlan();
+        expect(plan.enabledGadgets[0]?.resolvedFiles).toEqual([
+            { srcFile: join(dir, 'index.css'), outName: 'Gadget-sample-gadget.css' },
+            { srcFile: join(dir, 'index.ts'), outName: 'Gadget-sample-gadget.js' },
+        ]);
+        expect(plan.definitionText).toContain('|sample-gadget.css|sample-gadget.js');
+    });
+
+    it('supports plain JavaScript and an explicit script-first resource order', async () => {
+        const dir = await writeIndexFixture('entryOrder: script-first');
+        await writeFile(join(dir, 'index.js'), '');
+        await writeFile(join(dir, 'index.css'), '');
+        const plan = await resolveGadgetBuildPlan();
+        expect(plan.definitionText).toContain('|sample-gadget.js|sample-gadget.css');
+        expect(plan.definitionText).not.toContain('entryOrder=');
+    });
+
+    it('rejects missing and competing default scripts', async () => {
+        const dir = await writeIndexFixture();
+        await expect(resolveGadgetBuildPlan()).rejects.toThrow('when files is not set');
+        await writeFile(join(dir, 'index.ts'), '');
+        await writeFile(join(dir, 'index.js'), '');
+        await expect(resolveGadgetBuildPlan()).rejects.toThrow('Use either index.ts or index.js');
+    });
+
+    it('preserves the explicit list for legacy gadgets', async () => {
+        const dir = await writeIndexFixture('files: [legacy.js]');
+        await writeFile(join(dir, 'Gadget-legacy.ts'), '');
+        await writeFile(join(dir, 'index.js'), '');
+        const plan = await resolveGadgetBuildPlan();
+        expect(plan.enabledGadgets[0]?.resolvedFiles).toEqual([
+            { srcFile: join(dir, 'Gadget-legacy.ts'), outName: 'Gadget-legacy.js' },
+        ]);
+    });
+});

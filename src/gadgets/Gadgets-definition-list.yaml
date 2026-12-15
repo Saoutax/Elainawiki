@@ -4,8 +4,8 @@
     - MarkRights
     - colorLinks
     - prettyDefinition
-    - HeimuToggle
-    - HeimuToggleDefaultOn
+    - heimu-toggle
+    - heimu-toggle-defaultOn
 
 - section: Edit
   gadgets:

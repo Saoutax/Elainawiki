@@ -28,6 +28,3 @@ dependencies:
   - ext.gadget.LocalObjectStorage
 
 enable: true
-
-files:
-  - Gadget-libCachedCode.js

@@ -31,6 +31,3 @@ dependencies:
   - ext.gadget.libOOUIDialog
 
 enable: true
-
-files:
-  - Gadget-rollback-summary.js

@@ -66,6 +66,30 @@ const resolveGadgetSourceFiles = (
     return resolved;
 };
 
+const inferGadgetSourceFiles = (
+    name: string,
+    dirPath: string,
+    entryOrder: 'style-first' | 'script-first',
+): ResolvedGadget['resolvedFiles'] => {
+    const scriptFiles = ['index.ts', 'index.js'].filter(file => existsSync(join(dirPath, file)));
+    if (scriptFiles.length > 1) {
+        throw new Error('Use either index.ts or index.js, not both');
+    }
+
+    const scriptFile = scriptFiles[0];
+    const scripts = scriptFile
+        ? [{ srcFile: join(dirPath, scriptFile), outName: `Gadget-${name}.js` }]
+        : [];
+    const styles = existsSync(join(dirPath, 'index.css'))
+        ? [{ srcFile: join(dirPath, 'index.css'), outName: `Gadget-${name}.css` }]
+        : [];
+    if (scripts.length === 0 && styles.length === 0) {
+        throw new Error('Expected index.ts, index.js, or index.css when files is not set');
+    }
+
+    return entryOrder === 'script-first' ? [...scripts, ...styles] : [...styles, ...scripts];
+};
+
 const loadAllGadgets = async (): Promise<ResolvedGadget[]> => {
     const entries = await readdir(PATHS.gadgets, { withFileTypes: true });
     const dirs = entries.filter(entry => entry.isDirectory());
@@ -77,11 +101,26 @@ const loadAllGadgets = async (): Promise<ResolvedGadget[]> => {
 
             try {
                 const raw = load(await readFile(join(dirPath, 'definition.yaml'), 'utf8'));
-                const { enable, files, ...config } = GadgetDefinitionSchema.parse(raw);
+                const {
+                    enable,
+                    files,
+                    entryOrder = 'style-first',
+                    ...config
+                } = GadgetDefinitionSchema.parse(raw);
 
-                const resolvedFiles = enable ? resolveGadgetSourceFiles(name, dirPath, files) : [];
-
-                return { name, dirPath, config, enable, files, resolvedFiles };
+                const resolvedFiles = !enable
+                    ? []
+                    : files
+                      ? resolveGadgetSourceFiles(name, dirPath, files)
+                      : inferGadgetSourceFiles(name, dirPath, entryOrder);
+                return {
+                    name,
+                    dirPath,
+                    config,
+                    enable,
+                    files: resolvedFiles.map(file => file.outName),
+                    resolvedFiles,
+                };
             } catch (error) {
                 const detail =
                     error instanceof ZodError

@@ -29,6 +29,3 @@ dependencies:
   - ext.gadget.libCachedCode
 
 enable: true
-
-files:
-  - Gadget-site-lib.js

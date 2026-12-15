@@ -4,16 +4,8 @@
   "type": "object",
   "title": "小工具定义",
   "additionalProperties": false,
-  "required": [
-    "ResourceLoader",
-    "hidden",
-    "default",
-    "type",
-    "rights",
-    "dependencies",
-    "enable",
-    "files"
-  ],
+  "required": ["ResourceLoader", "hidden", "default", "type", "rights", "dependencies", "enable"],
+  "not": { "required": ["files", "entryOrder"] },
   "properties": {
     "ResourceLoader": {
       "type": "boolean",
@@ -156,10 +148,15 @@
       "title": "是否启用",
       "examples": [false, true]
     },
+    "entryOrder": {
+      "type": "string",
+      "title": "自动推导入口时的资源顺序，默认样式在前",
+      "enum": ["style-first", "script-first"],
+      "default": "style-first"
+    },
     "files": {
       "type": "array",
-      "default": [],
-      "title": "小工具文件名称，不带Gadget-前缀",
+      "title": "特殊小工具可显式指定文件；省略时从 index 入口推导",
       "uniqueItems": true,
       "minItems": 1,
       "items": {
@@ -182,8 +179,7 @@
     "rights": [],
     "peers": [],
     "dependencies": [],
-    "enable": true,
-    "files": []
+    "enable": true
   },
   "examples": [
     {
@@ -199,8 +195,7 @@
       "rights": ["delete"],
       "peers": [],
       "dependencies": ["mediawiki.api", "mediawiki.user"],
-      "enable": true,
-      "files": ["CleanDeleteReasons.js"]
+      "enable": true
     }
   ]
 }

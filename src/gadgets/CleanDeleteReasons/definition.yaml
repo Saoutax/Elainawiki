@@ -29,6 +29,3 @@ peers: []
 dependencies: []
 
 enable: true
-
-files:
-  - Gadget-CleanDeleteReasons.js
