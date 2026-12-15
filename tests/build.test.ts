@@ -130,26 +130,25 @@ describe('conventional gadget entry points', () => {
         );
     });
 
-    it('derives the published names from the directory, with stylesheet first by default', async () => {
+    it('derives the published names from the directory, with script first', async () => {
         const dir = await writeIndexFixture();
         await writeFile(join(dir, 'index.ts'), '');
         await writeFile(join(dir, 'index.css'), '');
         await writeFile(join(dir, 'helper.ts'), '');
         const plan = await resolveGadgetBuildPlan();
         expect(plan.enabledGadgets[0]?.resolvedFiles).toEqual([
-            { srcFile: join(dir, 'index.css'), outName: 'Gadget-sample-gadget.css' },
             { srcFile: join(dir, 'index.ts'), outName: 'Gadget-sample-gadget.js' },
+            { srcFile: join(dir, 'index.css'), outName: 'Gadget-sample-gadget.css' },
         ]);
-        expect(plan.definitionText).toContain('|sample-gadget.css|sample-gadget.js');
+        expect(plan.definitionText).toContain('|sample-gadget.js|sample-gadget.css');
     });
 
-    it('supports plain JavaScript and an explicit script-first resource order', async () => {
-        const dir = await writeIndexFixture({ entryOrder: 'script-first' });
+    it('supports plain JavaScript with the same script-first order', async () => {
+        const dir = await writeIndexFixture();
         await writeFile(join(dir, 'index.js'), '');
         await writeFile(join(dir, 'index.css'), '');
         const plan = await resolveGadgetBuildPlan();
         expect(plan.definitionText).toContain('|sample-gadget.js|sample-gadget.css');
-        expect(plan.definitionText).not.toContain('entryOrder=');
     });
 
     it('rejects missing and competing default scripts', async () => {
