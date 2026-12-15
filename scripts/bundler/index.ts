@@ -2,11 +2,12 @@ import { glob, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import process from 'node:process';
 import { consola } from 'consola';
-import { MEDIAWIKI, PATHS } from '../config/constants';
+import { HTML_PREFIX, MEDIAWIKI, PATHS } from '../config/constants';
 import { resolveGadgetBuildPlan } from '../gadgets/loader';
+import { collectHtmlEntries, renderHtmlPage } from '../html/render';
 import { publishBuild } from './publish';
 import { bundleScript } from './script';
-import { bundleStyle } from './style';
+import { bundleGadgetStyle, bundleStyle } from './style';
 import { wrapCode } from './wrap';
 
 interface BuildTask {
@@ -14,12 +15,18 @@ interface BuildTask {
     relOutFile: string;
     pageTitle: string;
     baseSourcePaths: string[];
-    kind: 'script' | 'css' | 'json';
+    kind: 'script' | 'css' | 'gadget-style' | 'json' | 'html';
+}
+
+export interface ArtifactTarget {
+    title: string;
+    contentModel?: 'html';
 }
 
 export interface BuildResult {
     pages: Record<string, string>;
     sourcePathsByTitle: Record<string, string[]>;
+    contentModelsByTitle: Record<string, 'html'>;
     gadgetCount: number;
     fileCount: number;
 }
@@ -80,12 +87,16 @@ const executeTask = async (
     let wrapped: Buffer;
     let extraModules: string[];
 
-    if (kind === 'json') {
+    if (kind === 'html') {
+        wrapped = Buffer.from(await renderHtmlPage(srcFile));
+        extraModules = [];
+    } else if (kind === 'json') {
         const parsed = JSON.parse(await readFile(srcFile, 'utf8')) as unknown;
         wrapped = Buffer.from(JSON.stringify(parsed));
         extraModules = [];
-    } else if (kind === 'css') {
-        const result = await bundleStyle(srcFile);
+    } else if (kind === 'css' || kind === 'gadget-style') {
+        const bundle = kind === 'gadget-style' ? bundleGadgetStyle : bundleStyle;
+        const result = await bundle(srcFile);
         wrapped = wrapCode(result.code);
         extraModules = result.importedFiles.filter(isUnderSrc).map(toRepoRelative);
     } else {
@@ -105,13 +116,24 @@ const executeTask = async (
     };
 };
 
+const gadgetFileKind = (filename: string): BuildTask['kind'] => {
+    if (filename.endsWith('.css')) {
+        return 'gadget-style';
+    }
+    return filename.endsWith('.json') ? 'json' : 'script';
+};
+
 /**
  * Build all enabled gadgets and global styles into a staging directory,
  * then publish to `dist/` with rollback on failure and return in-memory page contents.
  */
 export const buildAll = async (): Promise<BuildResult> => {
     const start = performance.now();
-    const { definitionText, enabledGadgets } = await resolveGadgetBuildPlan();
+    const [{ definitionText, enabledGadgets }, globalTasks, htmlEntries] = await Promise.all([
+        resolveGadgetBuildPlan(),
+        collectGlobalTasks(),
+        collectHtmlEntries(),
+    ]);
 
     const gadgetTasks: BuildTask[] = enabledGadgets.flatMap(gadget =>
         gadget.resolvedFiles.map(({ srcFile, outName }) => ({
@@ -119,11 +141,17 @@ export const buildAll = async (): Promise<BuildResult> => {
             relOutFile: join('gadgets', gadget.name, outName),
             pageTitle: `${MEDIAWIKI.prefix}${outName}`,
             baseSourcePaths: [toRepoRelative(gadget.dirPath)],
-            kind: outName.endsWith('.css') ? 'css' : outName.endsWith('.json') ? 'json' : 'script',
+            kind: gadgetFileKind(outName),
         })),
     );
-    const globalTasks = await collectGlobalTasks();
-    const allTasks = [...gadgetTasks, ...globalTasks];
+    const htmlTasks: BuildTask[] = htmlEntries.map(({ name, entry }) => ({
+        srcFile: entry,
+        relOutFile: join('html', `${name}.html`),
+        pageTitle: `${HTML_PREFIX}${name}`,
+        baseSourcePaths: [toRepoRelative(dirname(entry))],
+        kind: 'html',
+    }));
+    const allTasks = [...gadgetTasks, ...globalTasks, ...htmlTasks];
     assertNoDuplicateTasks(allTasks);
 
     const stagingDir = await mkdtemp(`${PATHS.dist}.tmp-`);
@@ -153,9 +181,21 @@ export const buildAll = async (): Promise<BuildResult> => {
             ...Object.fromEntries(results.map(r => r.sourceEntry)),
         };
 
+        const artifactTargets: Record<string, ArtifactTarget> = {
+            'gadgets/Gadgets-definition': { title: MEDIAWIKI.gadgetsDefinition },
+            ...Object.fromEntries(
+                allTasks.map(({ relOutFile, pageTitle, kind }) => [
+                    relOutFile.replaceAll('\\', '/'),
+                    { title: pageTitle, ...(kind === 'html' ? { contentModel: 'html' } : {}) },
+                ]),
+            ),
+        };
+        const contentModelsByTitle = Object.fromEntries(
+            htmlTasks.map(({ pageTitle }) => [pageTitle, 'html'] as const),
+        );
         await writeFile(
             join(stagingDir, 'manifest.json'),
-            JSON.stringify({ sourcePathsByTitle }, null, 2),
+            JSON.stringify({ sourcePathsByTitle, artifactTargets }, null, 2),
         );
 
         await publishBuild(stagingDir, PATHS.dist);
@@ -168,6 +208,7 @@ export const buildAll = async (): Promise<BuildResult> => {
         return {
             pages,
             sourcePathsByTitle,
+            contentModelsByTitle,
             gadgetCount: enabledGadgets.length,
             fileCount: allTasks.length,
         };

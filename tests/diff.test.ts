@@ -1,6 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import { MEDIAWIKI } from '../scripts/config/constants';
-import { diffDeploy, hashPages, sha256 } from '../scripts/wiki/diff';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { buildAll } from '../scripts/bundler';
+import { MEDIAWIKI, PATHS } from '../scripts/config/constants';
+import { diffDeploy, hashPages, loadDistArtifacts, sha256 } from '../scripts/wiki/diff';
+
+vi.mock('../scripts/config/constants', async importOriginal => {
+    const actual = await importOriginal<{ PATHS: typeof PATHS }>();
+    return { ...actual, PATHS: { ...actual.PATHS } };
+});
 
 describe('wiki/diff', () => {
     it('detects created, updated, unchanged, and deleted pages', () => {
@@ -33,5 +42,46 @@ describe('wiki/diff', () => {
         expect(
             diffDeploy({ 'MediaWiki:Old.js': sha256('old') }, newHashes, false).toDelete,
         ).toEqual([]);
+    });
+
+    it('updates HTML pages incrementally and keeps removed HTML pages online', () => {
+        const oldHash = { 'Html:Mainpage': sha256('old'), 'Html:Previous': sha256('previous') };
+        const changed = diffDeploy(oldHash, hashPages({ 'Html:Mainpage': 'new' }));
+        expect(changed.toUpdate).toEqual([
+            { title: 'Html:Mainpage', content: 'new', action: 'update' },
+        ]);
+        expect(changed.toDelete).toEqual([]);
+        expect(diffDeploy(oldHash, hashPages({ 'Html:Mainpage': 'old' }))).toEqual({
+            toUpdate: [],
+            toDelete: [],
+        });
+    });
+
+    it('loads the same homepage fragment and target model from memory and dist', async () => {
+        const root = await mkdtemp(join(tmpdir(), 'elainawiki-html-'));
+        const dist = join(root, 'dist');
+        const originalPaths = { ...PATHS };
+        Object.assign(PATHS, {
+            dist,
+            distGadgets: join(dist, 'gadgets'),
+            manifest: join(dist, 'manifest.json'),
+        });
+        try {
+            const built = await buildAll();
+            const loaded = await loadDistArtifacts();
+            const fragment = built.pages['Html:Mainpage'];
+            expect(fragment).toContain('<div id="home" class="elaina-home">');
+            expect(fragment).toContain('炭之魔女');
+            expect(fragment).not.toMatch(/<!doctype|<main|<script/i);
+            expect(loaded.pages).toEqual(built.pages);
+            expect(loaded.contentModelsByTitle).toEqual({ 'Html:Mainpage': 'html' });
+            expect(loaded.contentModelsByTitle).toEqual(built.contentModelsByTitle);
+
+            await writeFile(join(dist, 'html', 'Unlisted.html'), '<p>Unlisted</p>');
+            await expect(loadDistArtifacts()).rejects.toThrow('deployment manifest');
+        } finally {
+            Object.assign(PATHS, originalPaths);
+            await rm(root, { recursive: true, force: true });
+        }
     });
 });

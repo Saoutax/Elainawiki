@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { glob, readFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { z } from 'zod';
-import { MEDIAWIKI, PATHS, PROTECTED_PAGES } from '../config/constants';
+import { HTML_PREFIX, MEDIAWIKI, PATHS, PROTECTED_PAGES } from '../config/constants';
 
 export interface HashEntry {
     content: string;
@@ -26,7 +26,21 @@ export interface DeployDiff {
 export interface DistArtifacts {
     pages: Record<string, string>;
     sourcePathsByTitle: Record<string, string[]>;
+    contentModelsByTitle: Record<string, 'html'>;
 }
+
+const ManifestSchema = z.object({
+    sourcePathsByTitle: z.record(z.string(), z.array(z.string()).min(1)),
+    artifactTargets: z
+        .record(
+            z.string(),
+            z.object({
+                title: z.string().min(1),
+                contentModel: z.literal('html').optional(),
+            }),
+        )
+        .optional(),
+});
 
 export const sha256 = (content: string): string =>
     createHash('sha256').update(content, 'utf8').digest('hex');
@@ -47,10 +61,8 @@ export const hashPages = (pages: Record<string, string>): ContentHashMap =>
  */
 export const loadDistArtifacts = async (): Promise<DistArtifacts> => {
     const defFile = join(PATHS.distGadgets, 'Gadgets-definition');
-    if (!existsSync(PATHS.dist) || !existsSync(defFile)) {
-        throw new Error(
-            'Missing or incomplete dist/ build artifacts (Gadgets-definition not found). Run `pnpm run build` first.',
-        );
+    if (!existsSync(PATHS.dist) || !existsSync(defFile) || !existsSync(PATHS.manifest)) {
+        throw new Error('Missing or incomplete dist/ build artifacts. Run `pnpm run build` first.');
     }
 
     const filePaths: string[] = [];
@@ -58,9 +70,8 @@ export const loadDistArtifacts = async (): Promise<DistArtifacts> => {
         if (relPath === 'manifest.json' || relPath.startsWith('.tmp-')) {
             continue;
         }
-        const fullPath = join(PATHS.dist, relPath);
-        if ((await stat(fullPath)).isFile()) {
-            filePaths.push(fullPath);
+        if ((await stat(join(PATHS.dist, relPath))).isFile()) {
+            filePaths.push(relPath.replaceAll('\\', '/'));
         }
     }
 
@@ -68,25 +79,39 @@ export const loadDistArtifacts = async (): Promise<DistArtifacts> => {
         throw new Error('dist/ contains no deployable files. Run `pnpm run build` first.');
     }
 
+    const { artifactTargets, sourcePathsByTitle } = ManifestSchema.parse(
+        JSON.parse(await readFile(PATHS.manifest, 'utf8')),
+    );
+    if (artifactTargets) {
+        validateDistTitles(filePaths, Object.keys(artifactTargets));
+    }
     const entries = await Promise.all(
-        filePaths.map(async file => {
-            const content = (await readFile(file, 'utf8')).trim();
-            const title = `${MEDIAWIKI.prefix}${basename(file)}`;
-            return [title, content] as const;
+        filePaths.map(async path => {
+            const target = artifactTargets?.[path];
+            const title = target?.title ?? `${MEDIAWIKI.prefix}${basename(path)}`;
+            if (
+                title.startsWith(HTML_PREFIX) !== (target?.contentModel === 'html') ||
+                (path.startsWith('html/') && !title.startsWith(HTML_PREFIX))
+            ) {
+                throw new Error(`Invalid HTML title or content model for artifact: ${path}`);
+            }
+            const content = (await readFile(join(PATHS.dist, path), 'utf8')).trim();
+            return { title, content, contentModel: target?.contentModel };
         }),
     );
-
-    const { sourcePathsByTitle } = z
-        .object({ sourcePathsByTitle: z.record(z.string(), z.array(z.string()).min(1)) })
-        .parse(JSON.parse(await readFile(PATHS.manifest, 'utf8')));
     validateDistTitles(
-        entries.map(([title]) => title),
+        entries.map(({ title }) => title),
         Object.keys(sourcePathsByTitle),
     );
 
     return {
-        pages: Object.fromEntries(entries),
+        pages: Object.fromEntries(entries.map(({ title, content }) => [title, content])),
         sourcePathsByTitle,
+        contentModelsByTitle: Object.fromEntries(
+            entries.flatMap(({ title, contentModel }) =>
+                contentModel ? [[title, contentModel] as const] : [],
+            ),
+        ),
     };
 };
 
@@ -124,7 +149,11 @@ export const diffDeploy = (
 
     if (allowDelete && hasPreviousState) {
         for (const title of Object.keys(oldHash)) {
-            if (!(title in newHash) && !PROTECTED_PAGES.has(title)) {
+            if (
+                !(title in newHash) &&
+                !PROTECTED_PAGES.has(title) &&
+                !title.startsWith(HTML_PREFIX)
+            ) {
                 toDelete.push(title);
             }
         }

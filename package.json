@@ -12,6 +12,7 @@
   "scripts": {
     "build": "tsx scripts/cli.ts build",
     "deploy": "tsx scripts/cli.ts deploy",
+    "dev": "tsx watch --include \"dev/**/*\" --include \"src/html/**/*\" --include \"src/gadgets/**/*\" dev/server.ts",
     "fmt": "oxfmt",
     "lint": "oxlint",
     "test": "vitest run",
@@ -32,13 +33,20 @@
   },
   "devDependencies": {
     "@saoutax/config": "^0.1.0",
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/jquery": "^4.0.0",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^25.5.0",
     "@types/oojs-ui": "^0.50.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
     "oxlint-tsgolint": "^7.0.2009",
+    "postcss": "^8.5.35",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
     "types-mediawiki": "^2.0.0",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"

@@ -24,6 +24,8 @@
   gadgets:
     - SiteScripts
     - SiteStyles
+    - HomepageStyles
+    - Homepage
     - SiteTemplate
     - LocalObjectStorage
     - site-lib

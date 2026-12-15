@@ -3,7 +3,7 @@ import { config as loadDotenv } from 'dotenv';
 import { simpleGit } from 'simple-git';
 import { ZodError } from 'zod';
 import { buildAll } from '../bundler';
-import { MEDIAWIKI, PROTECTED_PAGES } from '../config/constants';
+import { HTML_PREFIX, MEDIAWIKI } from '../config/constants';
 import { DeployEnvSchema, formatZodError } from '../config/schemas';
 import { createWikiClient } from './client';
 import { diffDeploy, hashPages, loadDistArtifacts } from './diff';
@@ -27,6 +27,9 @@ const inferFallbackPaths = (title: string): string[] => {
     if (title.startsWith(`${MEDIAWIKI.prefix}Gadget-`)) {
         return ['src/gadgets'];
     }
+    if (title.startsWith(HTML_PREFIX)) {
+        return ['src/html'];
+    }
     return ['src/global'];
 };
 
@@ -40,7 +43,7 @@ export const requireCurrentMain = (ref: string | undefined, head: string, remote
 export const deploy = async (options: DeployOptions = {}): Promise<void> => {
     loadDotenv({ quiet: true });
     const artifacts = options.skipBuild ? await loadDistArtifacts() : await buildAll();
-    const { pages, sourcePathsByTitle } = artifacts;
+    const { pages, sourcePathsByTitle, contentModelsByTitle } = artifacts;
     const currentHashes = hashPages(pages);
 
     const envResult = DeployEnvSchema.safeParse({
@@ -81,6 +84,7 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
         toUpdate.map(async item => ({
             ...item,
             summary: await gitResolver.getSummaryForPaths(resolvePaths(item.title)),
+            contentModel: contentModelsByTitle[item.title],
         })),
     );
     const deleteTasks = await Promise.all(
@@ -115,23 +119,30 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
     }
 
     const nextState: Record<string, string> = { ...oldState };
-    const saveResult = await client.savePages(saveTasks);
-    for (const title of saveResult.succeeded) {
-        const entry = currentHashes[title];
-        if (entry) {
-            nextState[title] = entry.hash;
-        }
-    }
-
     const headSummary = await gitResolver.getHeadSummary();
-
-    if (saveResult.failures.length > 0) {
-        if (saveResult.succeeded.length > 0) {
-            await client.saveDeploymentState(nextState, headSummary);
+    const saveBatches = [
+        saveTasks.filter(task => !task.contentModel && task.title !== MEDIAWIKI.gadgetsDefinition),
+        saveTasks.filter(task => task.title === MEDIAWIKI.gadgetsDefinition),
+        saveTasks.filter(task => task.contentModel === 'html'),
+    ];
+    let saved = 0;
+    for (const batch of saveBatches) {
+        const result = await client.savePages(batch);
+        for (const title of result.succeeded) {
+            const entry = currentHashes[title];
+            if (entry) {
+                nextState[title] = entry.hash;
+            }
         }
-        throw new Error(
-            `Deployment aborted after ${saveResult.failures.length} save failure(s) (no pages were deleted):\n${saveResult.failures.join('\n')}`,
-        );
+        saved += result.succeeded.length;
+        if (result.failures.length > 0) {
+            if (saved > 0) {
+                await client.saveDeploymentState(nextState, headSummary);
+            }
+            throw new Error(
+                `Deployment aborted after ${result.failures.length} save failure(s) (no pages were deleted):\n${result.failures.join('\n')}`,
+            );
+        }
     }
 
     const deleteResult = await client.deletePages(deleteTasks);
@@ -139,15 +150,7 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
         delete nextState[title];
     }
 
-    if (!allowDelete) {
-        for (const [title, hash] of Object.entries(oldState)) {
-            if (!(title in currentHashes) && !PROTECTED_PAGES.has(title)) {
-                nextState[title] = hash;
-            }
-        }
-    }
-
-    if (saveResult.succeeded.length > 0 || deleteResult.succeeded.length > 0) {
+    if (saved > 0 || deleteResult.succeeded.length > 0) {
         await client.saveDeploymentState(nextState, headSummary);
     }
 

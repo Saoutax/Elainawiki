@@ -1,0 +1,9 @@
+ResourceLoader: true
+hidden: true
+default: true
+actions: [view]
+categories: []
+type: styles
+rights: []
+dependencies: []
+enable: true

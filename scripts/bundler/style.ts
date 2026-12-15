@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises';
+import tailwindcss from '@tailwindcss/postcss';
 import { bundleAsync } from 'lightningcss';
+import postcss from 'postcss';
 
 export interface StyleBundleOutput {
     code: Uint8Array;
@@ -27,5 +29,22 @@ export const bundleStyle = async (entryFile: string): Promise<StyleBundleOutput>
     return {
         code,
         importedFiles: [...importedFiles],
+    };
+};
+
+export const bundleGadgetStyle = async (entryFile: string): Promise<StyleBundleOutput> => {
+    const source = await readFile(entryFile, 'utf8');
+    if (!/@import\s+['"]tailwindcss(?:\/[^'"]*)?['"]/.test(source)) {
+        return bundleStyle(entryFile);
+    }
+    const result = await postcss([tailwindcss({ optimize: { minify: true } })]).process(source, {
+        from: entryFile,
+    });
+    return {
+        code: Buffer.from(result.css),
+        importedFiles: result.messages.flatMap(message => {
+            const file: unknown = message.file;
+            return message.type === 'dependency' && typeof file === 'string' ? [file] : [];
+        }),
     };
 };

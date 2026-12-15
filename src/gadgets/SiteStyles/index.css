@@ -2,3 +2,76 @@
 #footer-copyrightico img {
     content: url('https://static.wikitide.net/elainawiki/4/4b/CC_BY-NC-SA.svg');
 }
+:root {
+    color-scheme: light;
+    --elaina-paper: light-dark(#f3ecdf, #222029);
+    --elaina-sheet: light-dark(#fff8e9, #2c2730);
+    --elaina-ink: light-dark(#352c30, #f4e9df);
+    --elaina-muted: light-dark(#655656, #cbbcc1);
+    --elaina-line: light-dark(#b19a7b, #786675);
+    --elaina-accent: light-dark(#664756, #e7bdd0);
+    --elaina-visited: light-dark(#765574, #d4b4e1);
+    --elaina-on-accent: light-dark(#fff8ec, #302330);
+    --elaina-foil: light-dark(#906540, #ddba90);
+    --elaina-serif: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', SimSun, serif;
+}
+
+:root:is(.skin-theme-clientpref-night, .skin-theme-clientpref-black) {
+    color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root.skin-theme-clientpref-os {
+        color-scheme: dark;
+    }
+}
+
+:root.skin-theme-clientpref-black,
+:root.skin-theme-clientpref-night.citizen-feature-pure-black-clientpref-1 {
+    --elaina-paper: #000;
+    --elaina-sheet: #19171c;
+}
+
+.mw-body-content .mw-parser-output {
+    color: var(--elaina-ink);
+}
+
+#firstHeading,
+.mw-body-content .mw-parser-output :where(h2, h3, h4, h5, h6) {
+    color: var(--elaina-ink);
+    font-family: var(--elaina-serif);
+}
+
+.mw-body-content .mw-parser-output a:not(.new, .mw-selflink, .elaina-home *) {
+    color: var(--elaina-accent);
+}
+
+.mw-body-content .mw-parser-output a:visited:not(.new, .mw-selflink, .elaina-home *) {
+    color: var(--elaina-visited);
+}
+
+.mw-body-content .mw-parser-output :where(a, summary, button):focus-visible:not(.elaina-home *) {
+    outline: 2px solid var(--elaina-accent);
+    outline-offset: 3px;
+}
+
+.mw-body-content .mw-parser-output .wikitable {
+    color: var(--elaina-ink);
+    background-color: var(--elaina-sheet);
+    border-color: var(--elaina-line);
+}
+
+.mw-body-content .mw-parser-output .wikitable > :is(tbody, thead, tfoot) > tr > :is(th, td) {
+    border-color: var(--elaina-line);
+}
+
+.mw-body-content .mw-parser-output .wikitable > :is(tbody, thead, tfoot) > tr > th {
+    color: var(--elaina-ink);
+    background-color: var(--elaina-paper);
+}
+
+.mw-body-content .mw-parser-output :where(.ambox, .mbox, .infoBoxContent) {
+    color: var(--elaina-ink);
+    background-color: var(--elaina-sheet);
+    border-block-color: var(--elaina-line);
+}

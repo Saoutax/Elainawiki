@@ -6,6 +6,7 @@ import { type DeployUpdateItem, sha256 } from './diff';
 
 export interface DeploySaveTask extends DeployUpdateItem {
     summary: string;
+    contentModel?: 'html' | undefined;
 }
 
 export interface DeployDeleteTask {
@@ -102,8 +103,17 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
         const result = await runBounded(
             items,
             DEFAULT_CONCURRENCY,
-            async ({ title, content, summary }) => {
-                await bot.save(title, content, summary, { bot: true, tags: 'Bot' });
+            async ({ title, content, summary, contentModel }) => {
+                await bot.request({
+                    action: 'edit',
+                    title,
+                    text: content,
+                    summary,
+                    token: bot.csrfToken,
+                    bot: true,
+                    tags: 'Bot',
+                    ...(contentModel ? { contentmodel: contentModel } : {}),
+                });
             },
         );
         return {

@@ -2,6 +2,17 @@
     --font-family-citizen-base:
         ui-sans-serif, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
         'Noto Color Emoji';
+    --color-surface-0: var(--elaina-paper);
+    --color-surface-1: var(--elaina-sheet);
+    --color-surface-2: color-mix(in srgb, var(--elaina-sheet), var(--elaina-accent) 6%);
+    --color-surface-3: color-mix(in srgb, var(--elaina-sheet), var(--elaina-accent) 12%);
+    --color-surface-4: color-mix(in srgb, var(--elaina-sheet), var(--elaina-accent) 20%);
+    --color-base: var(--elaina-ink);
+    --color-emphasized: var(--elaina-ink);
+    --color-subtle: var(--elaina-muted);
+    --color-link: var(--elaina-accent);
+    --color-link--visited: var(--elaina-visited);
+    --color-progressive-oklch__h: 345;
 }
 
 .skin-citizen em {

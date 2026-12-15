@@ -4,11 +4,14 @@ export const PATHS = {
     src: resolve('src'),
     gadgets: resolve('src/gadgets'),
     global: resolve('src/global'),
+    html: resolve('src/html'),
     dist: resolve('dist'),
     distGadgets: resolve('dist/gadgets'),
     distGlobal: resolve('dist/global'),
     manifest: resolve('dist/manifest.json'),
 } as const;
+
+export const HTML_PREFIX = 'Html:';
 
 export const MEDIAWIKI = {
     prefix: 'MediaWiki:',
