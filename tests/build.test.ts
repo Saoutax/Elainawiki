@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { planBuild } from '../scripts/bundler';
 import { publishBuild } from '../scripts/bundler/publish';
 import { PATHS } from '../scripts/config/constants';
 import { resolveGadgetBuildPlan } from '../scripts/gadgets/loader';
@@ -161,5 +162,32 @@ describe('conventional gadget entry points', () => {
         expect(plan.enabledGadgets[0]?.resolvedFiles).toEqual([
             { srcFile: join(dir, 'Gadget-legacy.ts'), outName: 'Gadget-legacy.js' },
         ]);
+    });
+});
+
+describe('shared build planning', () => {
+    it('rejects a duplicate output before writing dist', async () => {
+        await writeIndexFixture();
+        const global = join(root, 'global');
+        const dist = join(root, 'dist');
+        Object.assign(PATHS, { global, html: join(root, 'html'), dist });
+        await mkdir(global);
+        await writeFile(join(global, 'Common.js'), '');
+        await writeFile(join(global, 'Common.ts'), '');
+        await writeFile(join(root, 'gadgets', 'sample-gadget', 'index.ts'), '');
+        await expect(planBuild()).rejects.toThrow('Duplicate build output path');
+        await expect(readFile(join(dist, 'manifest.json'))).rejects.toMatchObject({
+            code: 'ENOENT',
+        });
+    });
+
+    it('rejects a shared Wiki target even when output paths are distinct', async () => {
+        const gadget = await writeIndexFixture();
+        const global = join(root, 'global');
+        Object.assign(PATHS, { global, html: join(root, 'html') });
+        await mkdir(global);
+        await writeFile(join(global, 'Gadget-sample-gadget.js'), '');
+        await writeFile(join(gadget, 'index.ts'), '');
+        await expect(planBuild()).rejects.toThrow('Duplicate target wiki page title');
     });
 });
