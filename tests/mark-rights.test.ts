@@ -43,7 +43,7 @@ it('splits requests, retries failed links on additions, and handles the added an
         createElement: () => ({ style: {}, append() {}, cloneNode: () => ({}) }),
     });
     const get = vi.fn<(params: { ususers: string }) => Promise<unknown>>(async ({ ususers }) => ({
-        query: { users: ususers.split('|').map(name => ({ name, groups: ['sysop'] })) },
+        query: { users: ususers.split('|').map(name => ({ name, groups: ['patroller'] })) },
     }));
     get.mockRejectedValueOnce(new Error('temporary'));
     vi.stubGlobal('mw', {
