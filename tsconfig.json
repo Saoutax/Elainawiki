@@ -3,7 +3,7 @@
   "compilerOptions": {
     "jsx": "react-jsx",
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
-    "types": ["node", "jquery"],
+    "types": ["node", "jquery", "oojs-ui", "types-mediawiki"],
     "noEmit": true
   },
   "include": ["src", "scripts", "dev", "tests", "oxfmt.config.ts", "oxlint.config.ts"]
