@@ -3,6 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { consola } from 'consola';
 import { load } from 'js-yaml';
+import { parse } from 'smol-toml';
 import { ZodError } from 'zod';
 import { PATHS } from '../config/constants';
 import {
@@ -28,7 +29,7 @@ export interface GadgetBuildPlan {
 }
 
 /**
- * Resolve every file declared in `definition.yaml` to a unique existing source file.
+ * Resolve every file declared in `definition.toml` to a unique existing source file.
  */
 const resolveGadgetSourceFiles = (
     name: string,
@@ -69,7 +70,6 @@ const resolveGadgetSourceFiles = (
 const inferGadgetSourceFiles = (
     name: string,
     dirPath: string,
-    entryOrder: 'style-first' | 'script-first',
 ): ResolvedGadget['resolvedFiles'] => {
     const scriptFiles = ['index.ts', 'index.js'].filter(file => existsSync(join(dirPath, file)));
     if (scriptFiles.length > 1) {
@@ -87,7 +87,7 @@ const inferGadgetSourceFiles = (
         throw new Error('Expected index.ts, index.js, or index.css when files is not set');
     }
 
-    return entryOrder === 'script-first' ? [...scripts, ...styles] : [...styles, ...scripts];
+    return [...scripts, ...styles];
 };
 
 const loadAllGadgets = async (): Promise<ResolvedGadget[]> => {
@@ -100,19 +100,14 @@ const loadAllGadgets = async (): Promise<ResolvedGadget[]> => {
             const dirPath = join(PATHS.gadgets, name);
 
             try {
-                const raw = load(await readFile(join(dirPath, 'definition.yaml'), 'utf8'));
-                const {
-                    enable,
-                    files,
-                    entryOrder = 'style-first',
-                    ...config
-                } = GadgetDefinitionSchema.parse(raw);
+                const raw = parse(await readFile(join(dirPath, 'definition.toml'), 'utf8'));
+                const { enable, files, ...config } = GadgetDefinitionSchema.parse(raw);
 
                 const resolvedFiles = !enable
                     ? []
                     : files
                       ? resolveGadgetSourceFiles(name, dirPath, files)
-                      : inferGadgetSourceFiles(name, dirPath, entryOrder);
+                      : inferGadgetSourceFiles(name, dirPath);
                 return {
                     name,
                     dirPath,

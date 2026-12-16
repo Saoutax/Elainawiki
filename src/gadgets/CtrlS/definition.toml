@@ -1,0 +1,3 @@
+default = true
+actions = ["edit"]
+rights = ["edit"]

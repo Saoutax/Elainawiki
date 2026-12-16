@@ -1,27 +1,26 @@
 import { z, type ZodError } from 'zod';
 
 /**
- * Schema for an individual gadget's `definition.yaml` file.
- * Mirrors `.vscode/schemas/gadget-definition.json`.
+ * Schema for an individual gadget's `definition.toml` file.
+ * Mirrors `.vscode/schemas/gadget-definition.toml`.
  */
 export const GadgetDefinitionSchema = z
     .object({
-        ResourceLoader: z.boolean(),
-        hidden: z.boolean(),
-        default: z.boolean(),
+        ResourceLoader: z.boolean().default(true),
+        hidden: z.boolean().default(false),
+        default: z.boolean().default(false),
         supportsUrlLoad: z.boolean().optional(),
         skins: z.array(z.string()).optional(),
         actions: z.array(z.string()).optional(),
         categories: z.array(z.string()).optional(),
         namespaces: z.array(z.number()).optional(),
         contentModels: z.array(z.string()).optional(),
-        type: z.enum(['general', 'styles']),
+        type: z.enum(['general', 'styles']).default('general'),
         package: z.boolean().optional(),
-        rights: z.array(z.string()),
+        rights: z.array(z.string()).default([]),
         peers: z.array(z.string()).optional(),
-        dependencies: z.array(z.string()),
-        enable: z.boolean(),
-        entryOrder: z.enum(['style-first', 'script-first']).optional(),
+        dependencies: z.array(z.string()).default([]),
+        enable: z.boolean().default(true),
         files: z
             .array(
                 z
@@ -35,11 +34,7 @@ export const GadgetDefinitionSchema = z
             .min(1, 'files must contain at least one entry')
             .optional(),
     })
-    .strict()
-    .refine(({ files, entryOrder }) => files === undefined || entryOrder === undefined, {
-        path: ['entryOrder'],
-        message: 'entryOrder cannot be used with an explicit files list',
-    });
+    .strict();
 
 /**
  * Schema for `src/gadgets/Gadgets-definition-list.yaml`.
@@ -64,7 +59,7 @@ export const DeployEnvSchema = z.object({
 
 export type GadgetDefinition = z.infer<typeof GadgetDefinitionSchema>;
 export type GadgetList = z.infer<typeof GadgetListSchema>;
-export type GadgetConfig = Omit<GadgetDefinition, 'enable' | 'files' | 'entryOrder'>;
+export type GadgetConfig = Omit<GadgetDefinition, 'enable' | 'files'>;
 export type DeployEnv = z.infer<typeof DeployEnvSchema>;
 
 export interface GadgetSetting {

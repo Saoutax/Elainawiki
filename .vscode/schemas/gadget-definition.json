@@ -4,8 +4,6 @@
   "type": "object",
   "title": "小工具定义",
   "additionalProperties": false,
-  "required": ["ResourceLoader", "hidden", "default", "type", "rights", "dependencies", "enable"],
-  "not": { "required": ["files", "entryOrder"] },
   "properties": {
     "ResourceLoader": {
       "type": "boolean",
@@ -35,7 +33,6 @@
       "type": "array",
       "default": [],
       "title": "小工具运行的皮肤，默认所有",
-      "uniqueItems": true,
       "items": {
         "type": "string",
         "title": "皮肤名称， \"vector-2022\"、\"citizen\"",
@@ -47,7 +44,6 @@
       "type": "array",
       "default": [],
       "title": "仅在特定操作页面时加载",
-      "uniqueItems": true,
       "items": {
         "type": "string",
         "title": "操作名称",
@@ -59,7 +55,6 @@
       "type": "array",
       "default": [],
       "title": "在特定分类下加载",
-      "uniqueItems": true,
       "items": {
         "type": "string",
         "title": "分类名称",
@@ -71,7 +66,6 @@
       "type": "array",
       "default": [],
       "title": "在特定命名空间下加载",
-      "uniqueItems": true,
       "items": {
         "type": "number",
         "title": "命名空间编号",
@@ -83,7 +77,6 @@
       "type": "array",
       "default": [],
       "title": "在特定内容模型下加载",
-      "uniqueItems": true,
       "items": {
         "type": "string",
         "title": "内容模型名称",
@@ -107,8 +100,7 @@
     "rights": {
       "type": "array",
       "default": [],
-      "title": "启用小工具所需要的用户权限，如无需权限可保留空数组，但不能删去",
-      "uniqueItems": true,
+      "title": "启用小工具所需要的用户权限",
       "minItems": 0,
       "items": {
         "type": "string",
@@ -119,8 +111,7 @@
     "peers": {
       "type": "array",
       "default": [],
-      "title": "peers 指定小工具所依赖的小工具，该小工具将只加载其 CSS 部分，如无需可保留空数组，但不能删去",
-      "uniqueItems": true,
+      "title": "peers 指定小工具所依赖的小工具，该小工具将只加载其 CSS 部分",
       "minItems": 0,
       "items": {
         "type": "string",
@@ -132,8 +123,7 @@
     "dependencies": {
       "type": "array",
       "default": [],
-      "title": "小工具的依赖项，如无需依赖项可保留空数组，但不能删去",
-      "uniqueItems": true,
+      "title": "小工具的依赖项",
       "minItems": 0,
       "items": {
         "type": "string",
@@ -148,54 +138,22 @@
       "title": "是否启用",
       "examples": [false, true]
     },
-    "entryOrder": {
-      "type": "string",
-      "title": "自动推导入口时的资源顺序，默认样式在前",
-      "enum": ["style-first", "script-first"],
-      "default": "style-first"
-    },
     "files": {
       "type": "array",
       "title": "特殊小工具可显式指定文件；省略时从 index 入口推导",
-      "uniqueItems": true,
       "minItems": 1,
       "items": {
         "type": "string",
-        "title": "每个文件一个元素"
+        "title": "每个文件一个元素",
+        "pattern": "^(?!.*\\.\\.)[^/\\\\]+$"
       },
       "examples": [["CleanDeleteReasons.js"]]
     }
   },
-  "default": {
-    "ResourceLoader": true,
-    "hidden": false,
-    "default": false,
-    "supportsUrlLoad": false,
-    "targets": [],
-    "skins": [],
-    "actions": [],
-    "type": "general",
-    "package": false,
-    "rights": [],
-    "peers": [],
-    "dependencies": [],
-    "enable": true
-  },
+  "default": {},
   "examples": [
     {
-      "ResourceLoader": true,
-      "hidden": false,
-      "default": true,
-      "supportsUrlLoad": false,
-      "targets": [],
-      "skins": [],
-      "actions": [],
-      "type": "general",
-      "package": false,
-      "rights": ["delete"],
-      "peers": [],
-      "dependencies": ["mediawiki.api", "mediawiki.user"],
-      "enable": true
+      "rights": ["rollback"]
     }
   ]
 }

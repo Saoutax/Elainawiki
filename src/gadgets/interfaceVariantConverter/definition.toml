@@ -1,0 +1,5 @@
+actions = ["view"]
+namespaces = [8]
+contentModels = ["wikitext"]
+rights = ["edit", "editinterface"]
+dependencies = ["mediawiki.api", "oojs-ui", "ext.gadget.site-lib", "ext.gadget.libCachedCode"]

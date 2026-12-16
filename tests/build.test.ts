@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { stringify } from 'smol-toml';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { planBuild } from '../scripts/bundler';
 import { publishBuild } from '../scripts/bundler/publish';
@@ -71,26 +72,17 @@ describe('gadget discovery', () => {
     it('rejects enabled unlisted gadgets but allows disabled unlisted gadgets', async () => {
         const gadgets = join(root, 'gadgets');
         const unlisted = join(gadgets, 'Unlisted');
-        const definition = join(unlisted, 'definition.yaml');
+        const definition = join(unlisted, 'definition.toml');
         Object.assign(PATHS, { gadgets });
         await mkdir(unlisted, { recursive: true });
         await writeFile(join(gadgets, 'Gadgets-definition-list.yaml'), '[]');
         await writeFile(join(unlisted, 'Gadget-Unlisted.js'), '/* fixture */');
-        const options = [
-            'ResourceLoader: true',
-            'hidden: false',
-            'default: false',
-            'type: general',
-            'rights: []',
-            'dependencies: []',
-            'files: [Unlisted.js]',
-        ].join('\n');
-
-        await writeFile(definition, `${options}\nenable: true\n`);
+        const options = { files: ['Unlisted.js'] };
+        await writeFile(definition, stringify(options));
         await expect(resolveGadgetBuildPlan()).rejects.toThrow(
             'Enabled gadget "Unlisted" is not listed',
         );
-        await writeFile(definition, `${options}\nenable: false\n`);
+        await writeFile(definition, stringify({ ...options, enable: false }));
         await expect(resolveGadgetBuildPlan()).resolves.toMatchObject({
             enabledGadgets: [],
             totalCount: 1,
@@ -98,7 +90,7 @@ describe('gadget discovery', () => {
     });
 });
 
-const writeIndexFixture = async (options = ''): Promise<string> => {
+const writeIndexFixture = async (options: Parameters<typeof stringify>[0] = {}): Promise<string> => {
     const gadgets = join(root, 'gadgets');
     const dir = join(gadgets, 'sample-gadget');
     Object.assign(PATHS, { gadgets });
@@ -107,43 +99,57 @@ const writeIndexFixture = async (options = ''): Promise<string> => {
         join(gadgets, 'Gadgets-definition-list.yaml'),
         '- section: Test\n  gadgets: [sample-gadget]\n',
     );
-    await writeFile(
-        join(dir, 'definition.yaml'),
-        [
-            'ResourceLoader: true',
-            'hidden: false',
-            'default: false',
-            'type: general',
-            'rights: []',
-            'dependencies: []',
-            'enable: true',
-            options,
-        ].join('\n'),
-    );
+    await writeFile(join(dir, 'definition.toml'), stringify(options));
     return dir;
 };
 
 describe('conventional gadget entry points', () => {
-    it('derives the published names from the directory, with stylesheet first by default', async () => {
+    it('applies defaults to a sparse definition and keeps explicit rights', async () => {
+        const dir = await writeIndexFixture({ rights: ['rollback'] });
+        await writeFile(join(dir, 'index.ts'), '');
+        const plan = await resolveGadgetBuildPlan();
+        expect(plan.definitionText).toContain(
+            '* sample-gadget[ResourceLoader|type=general|rights=rollback]|sample-gadget.js',
+        );
+    });
+
+    it.each([{ enabled: true }, { enable: 'true' }])(
+        'rejects invalid TOML options %j',
+        async options => {
+            await writeIndexFixture(options);
+            await expect(resolveGadgetBuildPlan()).rejects.toThrow(
+                '[Gadget:sample-gadget] Invalid definition',
+            );
+        },
+    );
+
+    it('rejects malformed TOML', async () => {
+        const dir = await writeIndexFixture();
+        await writeFile(join(dir, 'definition.toml'), 'rights = [');
+        await expect(resolveGadgetBuildPlan()).rejects.toThrow(
+            '[Gadget:sample-gadget] Invalid definition',
+        );
+    });
+
+    it('derives the published names from the directory, with script first', async () => {
         const dir = await writeIndexFixture();
         await writeFile(join(dir, 'index.ts'), '');
         await writeFile(join(dir, 'index.css'), '');
         await writeFile(join(dir, 'helper.ts'), '');
         const plan = await resolveGadgetBuildPlan();
         expect(plan.enabledGadgets[0]?.resolvedFiles).toEqual([
-            { srcFile: join(dir, 'index.css'), outName: 'Gadget-sample-gadget.css' },
             { srcFile: join(dir, 'index.ts'), outName: 'Gadget-sample-gadget.js' },
+            { srcFile: join(dir, 'index.css'), outName: 'Gadget-sample-gadget.css' },
         ]);
-        expect(plan.definitionText).toContain('|sample-gadget.css|sample-gadget.js');
+        expect(plan.definitionText).toContain('|sample-gadget.js|sample-gadget.css');
     });
 
-    it('supports plain JavaScript and an explicit script-first resource order', async () => {
-        const dir = await writeIndexFixture('entryOrder: script-first');
+    it('supports plain JavaScript with the same script-first order', async () => {
+        const dir = await writeIndexFixture();
         await writeFile(join(dir, 'index.js'), '');
         await writeFile(join(dir, 'index.css'), '');
         const plan = await resolveGadgetBuildPlan();
         expect(plan.definitionText).toContain('|sample-gadget.js|sample-gadget.css');
-        expect(plan.definitionText).not.toContain('entryOrder=');
     });
 
     it('rejects missing and competing default scripts', async () => {
@@ -155,7 +161,7 @@ describe('conventional gadget entry points', () => {
     });
 
     it('preserves the explicit list for legacy gadgets', async () => {
-        const dir = await writeIndexFixture('files: [legacy.js]');
+        const dir = await writeIndexFixture({ files: ['legacy.js'] });
         await writeFile(join(dir, 'Gadget-legacy.ts'), '');
         await writeFile(join(dir, 'index.js'), '');
         const plan = await resolveGadgetBuildPlan();

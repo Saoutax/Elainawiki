@@ -190,7 +190,7 @@ export const buildAll = async (): Promise<BuildResult> => {
         const sourcePathsByTitle: Record<string, string[]> = {
             [MEDIAWIKI.gadgetsDefinition]: [
                 'src/gadgets/Gadgets-definition-list.yaml',
-                ':(glob)src/gadgets/*/definition.yaml',
+                ':(glob)src/gadgets/*/definition.toml',
             ],
             ...Object.fromEntries(results.map(r => r.sourceEntry)),
         };
