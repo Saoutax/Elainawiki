@@ -68,7 +68,7 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
 
     const allowDelete = !options.skipBuild && (options.allowDelete ?? true);
     const client = await createWikiClient(envResult.data);
-    const oldState = await client.fetchDeploymentState();
+    const { hashes: oldState, revision: stateRevision } = await client.fetchDeploymentState();
     const { toUpdate, toDelete } = diffDeploy(oldState, currentHashes, allowDelete);
 
     if (toUpdate.length === 0 && toDelete.length === 0) {
@@ -83,6 +83,7 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
     const saveTasks = await Promise.all(
         toUpdate.map(async item => ({
             ...item,
+            previousHash: oldState[item.title],
             summary: await gitResolver.getSummaryForPaths(resolvePaths(item.title)),
             contentModel: contentModelsByTitle[item.title],
         })),
@@ -137,7 +138,7 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
         saved += result.succeeded.length;
         if (result.failures.length > 0) {
             if (saved > 0) {
-                await client.saveDeploymentState(nextState, headSummary);
+                await client.saveDeploymentState(nextState, headSummary, stateRevision);
             }
             throw new Error(
                 `Deployment aborted after ${result.failures.length} save failure(s) (no pages were deleted):\n${result.failures.join('\n')}`,
@@ -151,7 +152,7 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
     }
 
     if (saved > 0 || deleteResult.succeeded.length > 0) {
-        await client.saveDeploymentState(nextState, headSummary);
+        await client.saveDeploymentState(nextState, headSummary, stateRevision);
     }
 
     if (deleteResult.failures.length > 0) {
