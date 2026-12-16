@@ -67,10 +67,7 @@ const resolveGadgetSourceFiles = (
     return resolved;
 };
 
-const inferGadgetSourceFiles = (
-    name: string,
-    dirPath: string,
-): ResolvedGadget['resolvedFiles'] => {
+const inferGadgetSourceFiles = (name: string, dirPath: string): ResolvedGadget['resolvedFiles'] => {
     const scriptFiles = ['index.ts', 'index.js'].filter(file => existsSync(join(dirPath, file)));
     if (scriptFiles.length > 1) {
         throw new Error('Use either index.ts or index.js, not both');

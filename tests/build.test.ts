@@ -90,7 +90,9 @@ describe('gadget discovery', () => {
     });
 });
 
-const writeIndexFixture = async (options: Parameters<typeof stringify>[0] = {}): Promise<string> => {
+const writeIndexFixture = async (
+    options: Parameters<typeof stringify>[0] = {},
+): Promise<string> => {
     const gadgets = join(root, 'gadgets');
     const dir = join(gadgets, 'sample-gadget');
     Object.assign(PATHS, { gadgets });

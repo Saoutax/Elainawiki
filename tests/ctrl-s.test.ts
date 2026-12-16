@@ -6,9 +6,11 @@ afterEach(() => {
 });
 
 const setup = async (enabled: boolean, minorChecked: boolean) => {
-    let handler: ((event: KeyboardEvent) => void) | undefined;
-    const clickSave = vi.fn();
-    const clickMinor = vi.fn();
+    let handler:
+        | ((event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'preventDefault'>) => void)
+        | undefined;
+    const clickSave = vi.fn<() => void>();
+    const clickMinor = vi.fn<() => void>();
     vi.stubGlobal('window', {
         addEventListener: (_type: string, listener: typeof handler) => {
             handler = listener;
@@ -24,8 +26,8 @@ const setup = async (enabled: boolean, minorChecked: boolean) => {
                 : null,
     });
     await import('../src/gadgets/CtrlS/index');
-    const preventDefault = vi.fn();
-    handler?.({ key: 'S', ctrlKey: true, preventDefault } as unknown as KeyboardEvent);
+    const preventDefault = vi.fn<() => void>();
+    handler?.({ key: 'S', ctrlKey: true, preventDefault });
     return { clickSave, clickMinor, preventDefault };
 };
 
