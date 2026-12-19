@@ -71,7 +71,7 @@ window.wgUVS = <T = string>(
 mw.log.deprecate(
     window,
     'addPortletLink',
-    (...args: Parameters<typeof mw.util.addPortletLink>) => mw.util.addPortletLink(...args),
+    mw.util.addPortletLink.bind(mw.util),
     'Use mw.util.addPortletLink() instead',
 );
 
