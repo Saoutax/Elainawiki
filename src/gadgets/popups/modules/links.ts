@@ -452,7 +452,7 @@ const modifyWatchlist = (title: string, action: string): void => {
 
     $.when(api.postWithToken('watch', reqData), api.loadMessagesIfMissing([messageName])).done(
         () => {
-            mw.notify(mw.message(messageName, title).parseDom());
+            mw.notify(mw.message(messageName, title));
         },
     );
 };
