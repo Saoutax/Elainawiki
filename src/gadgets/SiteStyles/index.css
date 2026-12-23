@@ -13,6 +13,9 @@
     --elaina-visited: light-dark(#765574, #d4b4e1);
     --elaina-on-accent: light-dark(#fff8ec, #302330);
     --elaina-foil: light-dark(#906540, #ddba90);
+    --elaina-rule: color-mix(in srgb, var(--elaina-line) 55%, var(--elaina-sheet));
+    --elaina-accent-hover: color-mix(in srgb, var(--elaina-accent) 80%, var(--elaina-ink));
+    --elaina-accent-active: color-mix(in srgb, var(--elaina-accent) 64%, var(--elaina-ink));
     --elaina-serif: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', SimSun, serif;
 }
 
@@ -23,6 +26,11 @@
 @media (prefers-color-scheme: dark) {
     :root.skin-theme-clientpref-os {
         color-scheme: dark;
+    }
+
+    :root.skin-theme-clientpref-os.citizen-feature-pure-black-clientpref-1 {
+        --elaina-paper: #000;
+        --elaina-sheet: #19171c;
     }
 }
 
@@ -42,12 +50,33 @@
     font-family: var(--elaina-serif);
 }
 
-.mw-body-content .mw-parser-output a:not(.new, .mw-selflink, .elaina-home *) {
-    color: var(--elaina-accent);
-}
-
-.mw-body-content .mw-parser-output a:visited:not(.new, .mw-selflink, .elaina-home *) {
-    color: var(--elaina-visited);
+.mw-body-content
+    .mw-parser-output
+    a:where(
+        :not(
+            .new,
+            .mw-selflink,
+            .extiw,
+            .mw-disambig,
+            .cdx-button,
+            .oo-ui-buttonElement-button,
+            .heimu,
+            .heimu *,
+            .elaina-home *
+        )
+    ) {
+    &:link {
+        color: var(--elaina-accent);
+    }
+    &:visited {
+        color: var(--elaina-visited);
+    }
+    &:hover {
+        color: var(--elaina-accent-hover);
+    }
+    &:active {
+        color: var(--elaina-accent-active);
+    }
 }
 
 .mw-body-content .mw-parser-output :where(a, summary, button):focus-visible:not(.elaina-home *) {

@@ -2,17 +2,115 @@
     --font-family-citizen-base:
         ui-sans-serif, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
         'Noto Color Emoji';
+    --elaina-control-border: light-dark(#947b66, #957f91);
+    --elaina-action: light-dark(#664756, #80566c);
+    --elaina-action-hover: color-mix(in srgb, var(--elaina-action) 88%, #000);
+    --elaina-action-active: color-mix(in srgb, var(--elaina-action) 76%, #000);
     --color-surface-0: var(--elaina-paper);
     --color-surface-1: var(--elaina-sheet);
     --color-surface-2: color-mix(in srgb, var(--elaina-sheet), var(--elaina-accent) 6%);
     --color-surface-3: color-mix(in srgb, var(--elaina-sheet), var(--elaina-accent) 12%);
     --color-surface-4: color-mix(in srgb, var(--elaina-sheet), var(--elaina-accent) 20%);
+    --background-color-backdrop-light: color-mix(in srgb, var(--elaina-paper) 65%, transparent);
     --color-base: var(--elaina-ink);
+    --color-base--hover: var(--elaina-ink);
     --color-emphasized: var(--elaina-ink);
     --color-subtle: var(--elaina-muted);
+    --color-placeholder: var(--elaina-muted);
     --color-link: var(--elaina-accent);
+    --color-link--hover: var(--elaina-accent-hover);
+    --color-link--active: var(--elaina-accent-active);
+    --color-link--focus: var(--elaina-accent);
     --color-link--visited: var(--elaina-visited);
+    --color-link--visited--hover: var(--elaina-accent-hover);
+    --color-link--visited--active: var(--elaina-accent-active);
+    --color-link-red: light-dark(#9b3546, #f1a3ad);
+    --color-link-red--visited: var(--color-link-red);
+    --color-link-red--hover: color-mix(in srgb, var(--color-link-red) 80%, var(--elaina-ink));
+    --color-link-red--active: color-mix(in srgb, var(--color-link-red) 64%, var(--elaina-ink));
+    --color-link-red--visited--hover: var(--color-link-red--hover);
+    --color-link-red--visited--active: var(--color-link-red--active);
+    --color-link-red--focus: var(--color-link-red);
+
+    /* Citizen、Codex 和 OOUI 共用交互状态变量。 */
     --color-progressive-oklch__h: 345;
+    --color-progressive: var(--elaina-accent);
+    --color-progressive--hover: var(--elaina-accent-hover);
+    --color-progressive--active: var(--elaina-accent-active);
+    --color-progressive--focus: var(--elaina-accent);
+    --background-color-progressive: var(--elaina-action);
+    --background-color-progressive--hover: var(--elaina-action-hover);
+    --background-color-progressive--active: var(--elaina-action-active);
+    --background-color-progressive--focus: var(--elaina-action);
+    --background-color-progressive-subtle: var(--color-surface-2);
+    --background-color-progressive-subtle--hover: var(--color-surface-3);
+    --background-color-progressive-subtle--active: var(--color-surface-4);
+    --background-color-interactive--hover: var(--color-surface-3);
+    --background-color-interactive--active: var(--color-surface-4);
+    --background-color-interactive-subtle--hover: var(--color-surface-2);
+    --background-color-interactive-subtle--active: var(--color-surface-3);
+    --background-color-input-binary--checked: var(--elaina-action);
+    --border-color-progressive: var(--elaina-accent);
+    --border-color-progressive--hover: var(--elaina-accent-hover);
+    --border-color-progressive--active: var(--elaina-accent-active);
+    --border-color-progressive--focus: var(--elaina-accent);
+    --border-color-input-binary: var(--elaina-control-border);
+    --border-color-input-binary--checked: var(--elaina-action);
+    --border-color-input-binary--hover: var(--elaina-accent-hover);
+    --border-color-input-binary--active: var(--elaina-accent-active);
+    --border-color-input-binary--focus: var(--elaina-accent);
+    --box-shadow-color-progressive--focus: var(--elaina-accent);
+    --box-shadow-color-progressive--active: var(--elaina-accent-active);
+    --box-shadow-color-progressive-selected: var(--elaina-action);
+    --box-shadow-color-progressive-selected--hover: var(--elaina-action-hover);
+    --box-shadow-color-progressive-selected--active: var(--elaina-action-active);
+}
+
+:root:has(body.skin-citizen) {
+    --border-color-base: var(--elaina-rule);
+    --border-color-interactive: var(--elaina-control-border);
+    --border-color-interactive--hover: var(--elaina-accent-hover);
+    --border-color-interactive--active: var(--elaina-accent-active);
+    --border-color-input--hover: var(--elaina-accent-hover);
+}
+
+.skin-citizen :where(.citizen-page-header, .citizen-sticky-header, .citizen-footer) {
+    border-block-color: var(--elaina-rule);
+}
+
+.skin-citizen :where(.citizen-menu__card, .citizen-page-actions) {
+    --box-shadow-large: 0 8px 28px light-dark(#352c3026, #0008);
+}
+
+.skin-citizen
+    :where(
+        .citizen-header,
+        .citizen-page-header,
+        .citizen-menu__card,
+        .citizen-toc,
+        .citizen-footer
+    )
+    :where(a, button, summary, input):focus-visible {
+    outline: 2px solid var(--elaina-accent);
+    outline-offset: -2px;
+}
+
+.skin-citizen :where(.oo-ui-textInputWidget, .cdx-text-input, .cdx-text-area) {
+    --background-color-base: var(--elaina-sheet);
+    --border-color-base: var(--elaina-control-border);
+}
+
+.skin-citizen #editform #wpTextbox1:not(:disabled, [readonly]) {
+    box-sizing: border-box;
+    padding: 0.75rem;
+    background-color: var(--elaina-sheet);
+    border: 1px solid var(--elaina-control-border);
+    border-radius: var(--border-radius-base);
+}
+
+.skin-citizen #editform #wpTextbox1:focus-visible {
+    outline: 2px solid var(--elaina-accent);
+    outline-offset: 1px;
 }
 
 .skin-citizen em {
