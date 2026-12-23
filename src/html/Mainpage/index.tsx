@@ -4,7 +4,7 @@ import { books, characters, directory, portalLinks, stage, story, wikiUrl } from
 const Masthead = () => (
     <>
         <header className="journal-masthead">
-            <div className="journal-shell journal-masthead-inner tw:flex tw:items-center tw:justify-between tw:gap-5 tw:max-[755px]:flex-wrap tw:max-[755px]:gap-3">
+            <div className="journal-shell journal-masthead-inner">
                 <div className="journal-wordmark">
                     <span className="journal-brooch" aria-hidden="true" />
                     <div>
@@ -35,7 +35,7 @@ const Masthead = () => (
             </div>
         </header>
         <nav id="explore" className="journal-navigation" aria-label="资料目录">
-            <div className="journal-shell journal-portals tw:grid tw:grid-cols-3 tw:min-[756px]:grid-cols-6">
+            <div className="journal-shell journal-portals">
                 {portalLinks.map(({ label, href }) => (
                     <a key={label} href={href}>
                         {label}
@@ -48,7 +48,7 @@ const Masthead = () => (
 
 const Story = () => (
     <section className="journal-story" aria-labelledby="story-title">
-        <div className="journal-shell">
+        <div className="journal-shell journal-story-layout">
             <div className="journal-story-page">
                 <h2 id="story-title" className="journal-heading">
                     <span data-en="STORY">作品导读</span>
@@ -60,17 +60,27 @@ const Story = () => (
                     <a href="#books">全部书目总览</a>
                 </div>
             </div>
+            <figure className="journal-story-art">
+                <img
+                    src={story.image}
+                    width={1024}
+                    height={576}
+                    alt="伊蕾娜手持书本，身后是旅途中的街景"
+                />
+                <figcaption>
+                    <a className="journal-art-credit" href={story.credit}>
+                        插画图源
+                    </a>
+                </figcaption>
+            </figure>
         </div>
-        <a className="journal-art-credit" href={story.credit}>
-            背景图源
-        </a>
     </section>
 );
 
 const CharacterCards = () => (
-    <div className="tw:grid tw:min-w-0 tw:gap-3.5" data-journal-characters="">
+    <div className="journal-characters" data-journal-characters="">
         <div className="journal-char-nav" aria-label="旅途角色切换" hidden>
-            {characters.map(({ id, name, avatar }) => (
+            {characters.map(({ id, name, portrait }) => (
                 <button
                     className="tw:motion-safe:hover:-translate-y-px"
                     key={id}
@@ -78,17 +88,17 @@ const CharacterCards = () => (
                     id={`tab-${id}`}
                     data-journal-tab={id}
                 >
-                    <img src={avatar} width={64} height={64} alt="" loading="lazy" />
+                    <img src={portrait} width={34} height={34} alt="" loading="lazy" />
                     <span>{name}</span>
                 </button>
             ))}
         </div>
-        <div className="journal-char-panels tw:grid tw:gap-3.5">
+        <div className="journal-char-panels">
             {characters.map(({ id, name, english, title, summary, portrait }) => (
                 <div key={id} id={id} data-journal-panel="">
                     <article className="journal-feature">
                         <a className="journal-feature-art journal-person" href={wikiUrl(name)}>
-                            <img src={portrait} alt={`${name}立绘，查看人物条目`} loading="lazy" />
+                            <img src={portrait} alt={`${name}，查看人物条目`} loading="lazy" />
                         </a>
                         <div className="journal-feature-copy">
                             <h3>
@@ -115,7 +125,7 @@ const Featured = () => (
             <h2 id="featured-title" className="journal-heading">
                 <span data-en="CHARACTER & STAGE">旅途精选</span>
             </h2>
-            <div className="tw:grid tw:items-end tw:gap-[clamp(20px,3.6vw,44px)] tw:min-[756px]:grid-cols-2">
+            <div className="journal-feature-grid">
                 <CharacterCards />
                 <article className="journal-feature journal-stage-card">
                     <a className="journal-feature-art journal-location" href={stage.credit}>
@@ -150,7 +160,7 @@ const Bookshelf = () => (
         <h2 id="books-title" className="journal-heading">
             <span data-en="BOOKS">书目导览</span>
         </h2>
-        <div className="tw:grid tw:items-center tw:gap-[clamp(20px,5vw,70px)] tw:min-[526px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+        <div className="journal-books-layout">
             <div
                 className="journal-book-covers tw:grid tw:grid-cols-3 tw:gap-2.5"
                 aria-label="正篇封面"
@@ -189,7 +199,7 @@ const Directory = () => (
         <h2 id="directory-title" className="journal-heading">
             <span data-en="DIRECTORY">快速索引</span>
         </h2>
-        <dl className="journal-index tw:grid tw:gap-x-6.25 tw:gap-y-2 tw:min-[526px]:grid-cols-2">
+        <dl className="journal-index">
             {directory.map(({ id, title, items }) => (
                 <div id={id} key={title}>
                     <dt>{title}</dt>

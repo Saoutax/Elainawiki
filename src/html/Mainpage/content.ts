@@ -2,7 +2,6 @@ export const wikiUrl = (title: string): string =>
     `https://elaina.miraheze.org/wiki/${encodeURIComponent(title.replaceAll(' ', '_'))}`;
 
 const filePage = (filename: string): string => wikiUrl(`File:${filename}`);
-const illustration = (file: string): string => `https://majotabi.jp/assets/character/${file}`;
 const wikiImage = (path: string): string => `https://static.wikitide.net/elainawiki/${path}`;
 
 export const portalLinks = [
@@ -19,6 +18,9 @@ export const story = {
         '有一位名叫伊蕾娜的魔女。她翻过山岭，也曾沿着海岸旅行，把遇到的人和地方一一记在日记里。',
     quote: '「请别在意。我是旅人，得继续旅行才行。」',
     credit: filePage('Majo_no_tabitabi_anime_teaser2.jpg'),
+    image: wikiImage(
+        'thumb/6/6d/Majo_no_tabitabi_anime_teaser2.jpg/1024px-Majo_no_tabitabi_anime_teaser2.jpg',
+    ),
 };
 
 interface Character {
@@ -27,7 +29,6 @@ interface Character {
     english: string;
     title: string;
     summary: string;
-    avatar: string;
     portrait: string;
 }
 
@@ -38,8 +39,7 @@ export const characters: Character[] = [
         english: 'Elaina',
         title: '灰之魔女',
         summary: '小时候读过的《妮可冒险记》，让她也想看看书里写过的远方。',
-        avatar: illustration('t1.png'),
-        portrait: illustration('c1.png?0701'),
+        portrait: wikiImage('thumb/b/b4/Elaina-1.jpg/440px-Elaina-1.jpg'),
     },
     {
         id: 'fran',
@@ -47,8 +47,7 @@ export const characters: Character[] = [
         english: 'Fran',
         title: '星尘魔女',
         summary: '伊蕾娜的师父，性格温和却拥有强大魔力，总在关键时刻指引弟子前行。',
-        avatar: illustration('t3.png'),
-        portrait: illustration('c3.png?0701'),
+        portrait: wikiImage(`3/3a/${encodeURIComponent('芙兰.png')}`),
     },
     {
         id: 'saya',
@@ -56,8 +55,7 @@ export const characters: Character[] = [
         english: 'Saya',
         title: '炭之魔女',
         summary: '来自东方的见习魔女，在魔法师之国与伊蕾娜相遇后立志成为独当一面的魔女。',
-        avatar: illustration('t2.png?0701'),
-        portrait: illustration('c2.png?0701'),
+        portrait: wikiImage(`8/8b/${encodeURIComponent('沙耶.png')}`),
     },
 ];
 
