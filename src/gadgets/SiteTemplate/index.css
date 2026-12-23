@@ -78,12 +78,6 @@ html.skin-theme-clientpref-night .heimu rt {
     --heimu-color: #5e6272;
 }
 
-/* 胡话模板配合CSS */
-s.just-kidding-text {
-    color: #666;
-    text-decoration-color: #000;
-}
-
 /* info类模板 */
 .infoBox {
     margin: 0 auto;
@@ -115,93 +109,4 @@ s.just-kidding-text {
     border: 1px solid #ddd;
     border-left-width: 0;
     background: #fbfbfb;
-}
-
-/* Template:Mbox
----------------------------------------- */
-
-.mbox {
-    display: flex;
-    max-width: 95%;
-    align-items: center;
-
-    border-style: solid;
-    border-radius: 0.25em;
-    border-width: 1.25px;
-    border-left-width: 8px;
-
-    padding: 0.5em 0.5em 0.5em 0;
-    margin: 0.25em auto;
-}
-
-.mbox-image-container {
-    flex: 1 0;
-    justify-content: center;
-    align-items: center;
-    padding: 1px 0.75em;
-}
-
-.mbox-content-container {
-    width: 95%;
-    flex: 1 1 95%;
-    padding: 0.5em;
-    border: 0;
-}
-
-.mbox-title {
-    font-weight: bold;
-    /* text-align: center;
-    font-size: 1.15em;
-    margin-top: -0.3em;
-    margin-bottom: 0.3em; */
-}
-
-.mbox-info {
-    border-color: #0073cf;
-    background: #e6f2ff;
-}
-
-.mbox-caution {
-    border-color: #e67e00;
-    background: #fff4db;
-}
-
-.mbox-warn {
-    border-color: #e53935;
-    background: #fdecec;
-}
-
-.mbox-delete {
-    border-color: #b71c1c;
-    background: #fbe9e7;
-}
-
-.mbox-policy {
-    border-color: #2e7d32;
-    background: #e8f5e9;
-}
-
-.mbox-essay {
-    border-color: #6f42c1;
-    background: #f0e9ff;
-}
-
-.mbox-help {
-    border-color: #17a2b8;
-    background: #e6f9fc;
-}
-
-.mbox-draft {
-    border-color: #c0a000;
-    background: #fff8cc;
-}
-
-.mbox-license {
-    border-color: #795548;
-    background: #f5ede6;
-}
-
-.mbox-copyright {
-    border-color: #795548;
-    background: #f5ede6;
 }

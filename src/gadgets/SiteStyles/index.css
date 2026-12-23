@@ -99,7 +99,7 @@
     background-color: var(--elaina-paper);
 }
 
-.mw-body-content .mw-parser-output :where(.ambox, .mbox, .infoBoxContent) {
+.mw-body-content .mw-parser-output :where(.ambox, .infoBoxContent) {
     color: var(--elaina-ink);
     background-color: var(--elaina-sheet);
     border-block-color: var(--elaina-line);
