@@ -88,7 +88,10 @@ export const getJsObj = (json: string): Record<string, unknown> | null => {
         if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
             return null;
         }
-        const record: Record<string, unknown> = Object.fromEntries(Object.entries(parsed));
+        const record: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(parsed)) {
+            record[key] = value;
+        }
         const { warnings, error } = record;
         if (Array.isArray(warnings)) {
             for (const w of warnings) {

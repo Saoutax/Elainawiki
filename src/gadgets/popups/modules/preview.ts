@@ -130,7 +130,7 @@ export class Previewmaker {
         const snippet = sentences.slice(0, 2 * this.maxSentences).join('');
         const clipped =
             snippet.length > this.maxCharacters
-                ? `${snippet.slice(0, this.maxCharacters).trimEnd()}...`
+                ? `${snippet.slice(0, this.maxCharacters).replace(/\s+$/, '')}...`
                 : snippet;
 
         this.html = this.esWiki2HtmlPart(clipped)

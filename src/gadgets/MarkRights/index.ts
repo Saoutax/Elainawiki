@@ -69,7 +69,9 @@
                 for (const user of data.query?.users ?? []) {
                     if (user.name && (user.missing || user.groups)) {
                         const groups =
-                            user.groups?.filter(g => Object.hasOwn(USER_GROUPS, g)) ?? [];
+                            user.groups?.filter(g =>
+                                Object.prototype.hasOwnProperty.call(USER_GROUPS, g),
+                            ) ?? [];
                         result.set(user.name, groups);
                         cache.set(user.name, { groups, ts: Date.now() });
                     }

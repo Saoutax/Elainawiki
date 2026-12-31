@@ -115,7 +115,10 @@ const doneDiff = (download: PopupDownload): void => {
             query?: { pages?: Array<{ revisions?: DiffRevision[] }> };
         } | null;
         const pages = jsObj?.query?.pages ?? [];
-        const revisions = pages.flatMap(p => p.revisions ?? []);
+        const revisions = pages.reduce<DiffRevision[]>(
+            (acc, p) => acc.concat(p.revisions ?? []),
+            [],
+        );
         for (const rev of revisions) {
             if (rev.revid === navpop.diffData.oldRev.revid) {
                 navpop.diffData.oldRev.revision = rev;

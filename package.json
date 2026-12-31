@@ -10,14 +10,14 @@
   "author": "Saoutax",
   "type": "module",
   "scripts": {
-    "build": "tsx scripts/cli.ts build",
-    "deploy": "tsx scripts/cli.ts deploy",
-    "dev": "tsx watch --include \"dev/**/*\" --include \"src/html/**/*\" --include \"src/gadgets/**/*\" dev/server.ts",
+    "build": "tsx --tsconfig tsconfig.node.json scripts/cli.ts build",
+    "deploy": "tsx --tsconfig tsconfig.node.json scripts/cli.ts deploy",
+    "dev": "tsx watch --tsconfig tsconfig.node.json --include \"dev/**/*\" --include \"src/html/**/*\" --include \"src/gadgets/**/*\" dev/server.ts",
     "fmt": "oxfmt",
     "lint": "oxlint",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
-    "validate": "tsx scripts/cli.ts validate"
+    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
+    "validate": "tsx --tsconfig tsconfig.node.json scripts/cli.ts validate"
   },
   "dependencies": {
     "citty": "^0.2.2",

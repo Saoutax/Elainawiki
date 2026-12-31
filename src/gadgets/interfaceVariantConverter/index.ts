@@ -86,8 +86,8 @@ $(() =>
             autoPopulate: true,
             useOpenCC: true,
             manualAction: {
-                'zh-hk': t => t.replaceAll('户', '戶'),
-                'zh-tw': t => t.replaceAll('名稱空間', '命名空間').replaceAll('記憶體', '內存'),
+                'zh-hk': t => t.replace(/户/g, '戶'),
+                'zh-tw': t => t.replace(/名稱空間/g, '命名空間').replace(/記憶體/g, '內存'),
             },
             watchlist: 'nochange',
             ...window.lr_aivc,
@@ -477,14 +477,16 @@ $(() =>
             }
 
             #applyConfigFromUI(): void {
+                const dependent: Record<string, string> = {};
+                for (const entry of this.depVariants.getValue().split(';')) {
+                    const [key, value] = entry.split(':');
+                    if (key !== undefined && value !== undefined) {
+                        dependent[key] = value;
+                    }
+                }
                 Object.assign(this.config, {
                     main: this.mainVariants.getValue().split(';'),
-                    dependent: Object.fromEntries(
-                        this.depVariants
-                            .getValue()
-                            .split(';')
-                            .map(v => v.split(':')),
-                    ),
+                    dependent,
                     noteTAStr: this.noteTAParams.getValue(),
                     useOpenCC: this.occCheckbox.isSelected(),
                     dependentInv: {},

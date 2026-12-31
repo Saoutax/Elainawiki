@@ -1,0 +1,18 @@
+{
+  "extends": "@saoutax/config/tsconfig",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": ["node", "jquery", "oojs-ui", "types-mediawiki"],
+    "noEmit": true
+  },
+  "include": [
+    "scripts",
+    "dev",
+    "tests",
+    "src/html",
+    "src/types",
+    "oxfmt.config.ts",
+    "oxlint.config.ts"
+  ]
+}

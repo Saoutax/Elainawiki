@@ -26,7 +26,13 @@ const builtinTransformers: Transformer[] = [
         type: 'bigint',
         match: t => typeof t === 'bigint',
         encode: b => String(b),
-        decode: b => BigInt(b),
+        decode: b => {
+            const bigIntFn: unknown = Reflect.get(window, 'BigInt');
+            if (typeof bigIntFn !== 'function') {
+                throw new Error('BigInt is not supported in this environment');
+            }
+            return bigIntFn(b);
+        },
     },
     {
         type: 'date',

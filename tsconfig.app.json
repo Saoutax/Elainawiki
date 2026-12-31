@@ -1,0 +1,10 @@
+{
+  "extends": "@saoutax/config/tsconfig",
+  "compilerOptions": {
+    "target": "ES2017",
+    "lib": ["ES2017", "DOM", "DOM.Iterable"],
+    "types": ["jquery", "oojs-ui", "types-mediawiki"],
+    "noEmit": true
+  },
+  "include": ["src/gadgets", "src/global", "src/types"]
+}
