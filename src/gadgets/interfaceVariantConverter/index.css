@@ -1,0 +1,15 @@
+.aivc-fields {
+    display: grid;
+    gap: 16px;
+}
+
+.aivc-comparisons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.cdx-dialog.aivc-dialog {
+    max-width: min(900px, 100%);
+}

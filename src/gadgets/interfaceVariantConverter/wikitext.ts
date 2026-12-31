@@ -155,4 +155,20 @@ const restoreWikitext = (original: string, mappings: string[]): string => {
     return t;
 };
 
-export { REGEXP, escapeWikitext, restoreWikitext };
+const extractParsedStar = (result: unknown, key: 'wikitext' | 'text'): string => {
+    if (typeof result !== 'object' || result === null || !('parse' in result)) {
+        return '';
+    }
+    const { parse } = result;
+    if (typeof parse !== 'object' || parse === null || !(key in parse)) {
+        return '';
+    }
+    const field = Reflect.get(parse, key);
+    if (typeof field !== 'object' || field === null || !('*' in field)) {
+        return '';
+    }
+    const star = Reflect.get(field, '*');
+    return typeof star === 'string' ? star : '';
+};
+
+export { REGEXP, escapeWikitext, restoreWikitext, extractParsedStar };

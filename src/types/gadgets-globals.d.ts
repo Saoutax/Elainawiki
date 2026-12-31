@@ -18,21 +18,6 @@ interface LibCachedCode {
 
 declare const libCachedCode: LibCachedCode;
 
-interface OouiDialogOptions {
-    title: string;
-    size: string;
-    allowFullscreen: boolean;
-    textInput: Partial<OO.ui.TextInputWidget.ConfigOptions>;
-    required: boolean;
-}
-
-declare const oouiDialog: {
-    alert: (text: string | JQuery, options?: Partial<OouiDialogOptions>) => Promise<void>;
-    confirm: (text: string | JQuery, options?: Partial<OouiDialogOptions>) => Promise<boolean>;
-    prompt: (text: string | JQuery, options?: Partial<OouiDialogOptions>) => Promise<string | null>;
-    sanitize: (text: string) => string;
-};
-
 interface LibPageNames {
     talkPage: string | false;
     basePageName: string | false;

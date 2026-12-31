@@ -74,6 +74,21 @@ describe('wiki/diff', () => {
             expect(fragment).toContain('炭之魔女');
             expect(fragment).not.toMatch(/<!doctype|<main|<script/i);
             expect(loaded.pages).toEqual(built.pages);
+            const definition = built.pages[MEDIAWIKI.gadgetsDefinition] ?? '';
+            expect(definition).not.toContain('libOOUIDialog');
+            expect(definition).not.toContain('oojs-ui');
+            expect(built.pages['MediaWiki:Gadget-libOOUIDialog.js']).toBeUndefined();
+            for (const gadget of ['interfaceVariantConverter', 'rollback-summary']) {
+                const line = definition.split('\n').find(item => item.startsWith(`* ${gadget}[`));
+                expect(line).toContain('package');
+                expect(line).toContain('vue');
+                expect(line).toContain('@wikimedia/codex');
+                const script = built.pages[`MediaWiki:Gadget-${gadget}.js`];
+                expect(script).toContain('require("vue")');
+                expect(script).toContain('require("@wikimedia/codex")');
+                expect(script).not.toContain('OO.ui');
+            }
+
             const siteStyle = built.pages['MediaWiki:Gadget-SiteStyles.css'];
             expect(siteStyle).toContain('https://fonts.googleapis.com/css2?family=Noto+Serif+SC');
             expect(siteStyle).not.toContain('family=Cinzel');

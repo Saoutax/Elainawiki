@@ -41,7 +41,6 @@
     "@types/js-yaml": "^4.0.9",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^25.5.0",
-    "@types/oojs-ui": "^0.50.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vue/compiler-sfc": "^3.5.48",
