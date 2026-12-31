@@ -74,14 +74,7 @@ const initializeCharacterTabs = (showcase: HTMLElement): void => {
     navigation.hidden = false;
 };
 
-const initializeHomepage = (): void => {
-    document
-        .querySelectorAll<HTMLElement>('[data-journal-characters]')
-        .forEach(initializeCharacterTabs);
-};
-
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initializeHomepage, { once: true });
-} else {
-    initializeHomepage();
-}
+// The inline script follows the complete homepage fragment.
+document
+    .querySelectorAll<HTMLElement>('.elaina-home [data-journal-characters]')
+    .forEach(initializeCharacterTabs);

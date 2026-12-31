@@ -72,9 +72,15 @@ describe('wiki/diff', () => {
             const fragment = built.pages['Html:Mainpage'];
             expect(fragment).toContain('<div id="home" class="elaina-home">');
             expect(fragment).toContain('炭之魔女');
-            expect(fragment).not.toMatch(/<!doctype|<main|<script/i);
+            expect(fragment).not.toMatch(/<!doctype|<main/i);
+            expect(fragment).toContain('<style>');
+            expect(fragment).toContain('<script>');
+            expect(fragment).toContain('family=Cinzel');
             expect(loaded.pages).toEqual(built.pages);
             const definition = built.pages[MEDIAWIKI.gadgetsDefinition] ?? '';
+            expect(definition).not.toContain('Homepage');
+            expect(built.pages['MediaWiki:Gadget-Homepage.js']).toBeUndefined();
+            expect(built.pages['MediaWiki:Gadget-HomepageStyles.css']).toBeUndefined();
             expect(definition).not.toContain('libOOUIDialog');
             expect(definition).not.toContain('oojs-ui');
             expect(built.pages['MediaWiki:Gadget-libOOUIDialog.js']).toBeUndefined();

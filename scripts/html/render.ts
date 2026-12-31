@@ -1,8 +1,10 @@
 import { readdir, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { type ComponentType, createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { bundleScript } from '../bundler/script';
+import { bundleGadgetStyle } from '../bundler/style';
 import { PATHS } from '../config/constants';
 
 interface HtmlEntry {
@@ -57,5 +59,19 @@ export const renderHtmlPage = async (entry: string): Promise<string> => {
     if (!markup) {
         throw new Error(`Html page rendered an empty fragment: ${entry}`);
     }
-    return markup;
+    // Html: pages are Mustache fragments. Keep optional page assets local to the fragment.
+    const dir = dirname(entry);
+    const files = await readdir(dir);
+    const [style, script] = await Promise.all([
+        files.includes('index.css') ? bundleGadgetStyle(join(dir, 'index.css')) : undefined,
+        files.includes('client.ts') ? bundleScript(join(dir, 'client.ts')) : undefined,
+    ]);
+    const css = style ? Buffer.from(style.code).toString('utf8') : '';
+    const js = script?.code ?? '';
+    if (/<\/style|\{\{/i.test(css) || /<\/script|\{\{/i.test(js)) {
+        throw new Error(`Inline asset contains a closing tag or Mustache delimiter: ${entry}`);
+    }
+    return [css && `<style>${css}</style>`, markup, js && `<script>(() => {\n${js}\n})();</script>`]
+        .filter(Boolean)
+        .join('\n');
 };

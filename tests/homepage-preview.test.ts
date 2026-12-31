@@ -1,24 +1,28 @@
-import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { JSDOM } from 'jsdom';
-import { parse } from 'smol-toml';
 import { expect, it } from 'vitest';
 import { renderPreview } from '../dev/preview';
+import { PATHS } from '../scripts/config/constants';
+import { renderHtmlPage } from '../scripts/html/render';
 
-it('loads homepage styles under the same category and action conditions as its script', async () => {
-    const [script, style] = await Promise.all(
-        ['Homepage', 'HomepageStyles'].map(async name =>
-            parse(await readFile(`src/gadgets/${name}/definition.toml`, 'utf8')),
-        ),
-    );
-
-    expect(style).toMatchObject({
-        categories: script?.categories,
-        actions: script?.actions,
-        default: true,
-        hidden: true,
-        type: 'styles',
-    });
-    expect(style?.categories).toEqual(['旅行日记首页']);
+it('styles the homepage and switches character tabs without ResourceLoader', async () => {
+    const fragment = await renderHtmlPage(join(PATHS.html, 'Mainpage', 'index.tsx'));
+    const { window } = new JSDOM(fragment, { runScripts: 'dangerously' });
+    try {
+        const { document } = window;
+        expect(document.querySelector('style')?.textContent).toContain('.journal-masthead');
+        expect(document.querySelector('script[src],link[rel="stylesheet"]')).toBeNull();
+        const tabs = document.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+        const panels = document.querySelectorAll<HTMLElement>('[role="tabpanel"]');
+        expect(tabs.length).toBeGreaterThan(1);
+        expect(panels[0]?.hidden).toBe(false);
+        tabs[1]?.click();
+        expect(tabs[1]?.getAttribute('aria-selected')).toBe('true');
+        expect(panels[0]?.hidden).toBe(true);
+        expect(panels[1]?.hidden).toBe(false);
+    } finally {
+        window.close();
+    }
 });
 
 it('renders a Citizen preview with the wiki article containers and preserves page markup', () => {
