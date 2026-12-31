@@ -1,34 +1,72 @@
 {
   "$id": "gadgets-definition-list.json",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "type": "array",
   "title": "小工具列表",
-  "additionalProperties": true,
-  "items": {
-    "type": "object",
-    "properties": {
-      "section": {
-        "type": "string",
-        "description": "小工具章节名称"
-      },
-      "gadgets": {
-        "type": "array",
-        "description": "小工具名称",
-        "items": {
-          "type": "string",
-          "description": "小工具名称"
+  "type": "object",
+  "required": ["sections"],
+  "additionalProperties": false,
+  "properties": {
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "string",
+            "description": "小工具章节名称",
+            "pattern": "^[a-zA-Z0-9_-]+$"
+          },
+          "gadgets": {
+            "type": "array",
+            "description": "小工具名称",
+            "items": {
+              "type": "string",
+              "description": "小工具名称"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "title": {
+            "type": "object",
+            "required": ["zh-cn"],
+            "additionalProperties": false,
+            "properties": {
+              "zh-cn": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "中文原文"
+              },
+              "main": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "覆写主页面"
+              },
+              "zh-hans": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "覆写 zh-hans"
+              },
+              "zh-tw": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "覆写 zh-tw"
+              },
+              "zh-hant": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "覆写 zh-hant"
+              },
+              "zh-hk": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "覆写 zh-hk"
+              }
+            }
+          }
         },
-        "minItems": 1,
-        "uniqueItems": true
+        "required": ["section", "gadgets", "title"],
+        "additionalProperties": false
       }
-    },
-    "required": ["section", "gadgets"],
-    "additionalProperties": false
-  },
-  "examples": [
-    {
-      "appearance": ["DiscussionBoardLinks"],
-      "admin": ["RollbackSummary", "CleanDeleteReasons"]
     }
-  ]
+  }
 }

@@ -24,7 +24,7 @@ pnpm run fmt               # oxfmt 格式化
 scripts/                  # 构建与部署 CLI（TypeScript ESM，入口 cli.ts）
 src/
   gadgets/
-    Gadgets-definition-list.yaml  # MediaWiki:Gadgets-definition 的区块与启用顺序
+    Gadgets-definition-list.toml  # MediaWiki:Gadgets-definition 的区块与启用顺序
     {GadgetName}/
       definition.toml             # 小工具元数据（enable, files, dependencies, rights 等）
       index.{js,ts,css}           # 常规入口（可拆分本地模块导入）
@@ -33,6 +33,12 @@ src/
   types/                  # 全局类型声明
 dist/                     # 构建产物（git 忽略）
 ```
+
+## 小工具界面文字
+
+- 在各小工具的 `definition.toml` 末尾添加 `[description]`，在分区列表的每个 `[[sections]]` 下填写 `[sections.title]`。表内以 `zh-cn` 保存非空 Wikitext 原文。
+- 构建时离线生成主页面和五个变体。主页面（`main`）、`zh-hans` 默认使用原文，`zh-tw` 和 `zh-hk` 由 OpenCC 转换，`zh-hant` 跟随最终的 `zh-tw`。以对应键填写完整文字可单独覆写。项目词典位于 `scripts/gadgets/messages.ts`。复杂标记请核对 `dist/messages/` 中的转换结果。
+- 消息独立部署到 `MediaWiki:Gadget-名称` 和 `MediaWiki:Gadget-section-分区名`，不加入 ResourceLoader 文件列表。停用或移除小工具（或移除可选的说明表）会使对应说明和变体进入删除计划。分区标题仅在移除分区时清理。只删除已纳管且未发生冲突的页面，`--no-delete` 和 `--no-build` 禁止删除。
 
 ## 关键约定
 

@@ -16,7 +16,7 @@ export interface DeployOptions {
 }
 
 const DEFINITION_PATHSPECS = [
-    'src/gadgets/Gadgets-definition-list.yaml',
+    'src/gadgets/Gadgets-definition-list.toml',
     ':(glob)src/gadgets/*/definition.toml',
 ];
 

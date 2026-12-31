@@ -1,2 +1,5 @@
 hidden = true
 default = true
+
+[description]
+zh-cn = "全站JavaScript脚本"

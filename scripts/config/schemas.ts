@@ -1,11 +1,26 @@
 import { z, type ZodError } from 'zod';
 
+const messageText = z.string().trim().min(1);
+export const GadgetMessageSchema = z
+    .object({
+        'zh-cn': messageText,
+        main: messageText.optional(),
+        'zh-hans': messageText.optional(),
+        'zh-tw': messageText.optional(),
+        'zh-hant': messageText.optional(),
+        'zh-hk': messageText.optional(),
+    })
+    .strict();
+
+export type GadgetMessage = z.infer<typeof GadgetMessageSchema>;
+
 /**
  * Schema for an individual gadget's `definition.toml` file.
- * Mirrors `.vscode/schemas/gadget-definition.toml`.
+ * Mirrors `.vscode/schemas/gadget-definition.json`.
  */
 export const GadgetDefinitionSchema = z
     .object({
+        description: GadgetMessageSchema.optional(),
         ResourceLoader: z.boolean().default(true),
         hidden: z.boolean().default(false),
         default: z.boolean().default(false),
@@ -37,17 +52,22 @@ export const GadgetDefinitionSchema = z
     .strict();
 
 /**
- * Schema for `src/gadgets/Gadgets-definition-list.yaml`.
+ * Schema for `src/gadgets/Gadgets-definition-list.toml`.
  * Mirrors `.vscode/schemas/gadgets-definition-list.json`.
  */
-export const GadgetListSchema = z.array(
-    z
-        .object({
-            section: z.string().min(1),
-            gadgets: z.array(z.string().min(1)).min(1),
-        })
-        .strict(),
-);
+export const GadgetListSchema = z
+    .object({
+        sections: z.array(
+            z
+                .object({
+                    section: z.string().regex(/^[a-zA-Z0-9_-]+$/u),
+                    title: GadgetMessageSchema,
+                    gadgets: z.array(z.string().min(1)).min(1),
+                })
+                .strict(),
+        ),
+    })
+    .strict();
 
 /**
  * Schema for deployment environment variables.
@@ -58,13 +78,14 @@ export const DeployEnvSchema = z.object({
 });
 
 export type GadgetDefinition = z.infer<typeof GadgetDefinitionSchema>;
-export type GadgetList = z.infer<typeof GadgetListSchema>;
-export type GadgetConfig = Omit<GadgetDefinition, 'enable' | 'files'>;
+export type GadgetList = z.infer<typeof GadgetListSchema>['sections'];
+export type GadgetConfig = Omit<GadgetDefinition, 'enable' | 'files' | 'description'>;
 export type DeployEnv = z.infer<typeof DeployEnvSchema>;
 
 export interface GadgetSetting {
     name: string;
     dirPath: string;
+    description?: GadgetMessage | undefined;
     config: GadgetConfig;
     enable: boolean;
     files: string[];

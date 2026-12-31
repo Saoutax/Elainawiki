@@ -33,7 +33,9 @@ describe('gadgets/formatter', () => {
             ['EnabledOne', enabled],
             ['DisabledOne', disabled],
         ]);
-        const list: GadgetList = [{ section: 'User', gadgets: ['EnabledOne', 'DisabledOne'] }];
+        const list: GadgetList = [
+            { section: 'User', title: { 'zh-cn': '用户' }, gadgets: ['EnabledOne', 'DisabledOne'] },
+        ];
 
         const text = renderGadgetsDefinition(list, byName);
         expect(text).toMatch(/\{\{Gadgets-definition-top\}\}/);

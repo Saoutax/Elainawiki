@@ -3,10 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stringify } from 'smol-toml';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { planBuild } from '../scripts/bundler';
+import { buildAll, planBuild } from '../scripts/bundler';
 import { publishBuild } from '../scripts/bundler/publish';
 import { PATHS } from '../scripts/config/constants';
 import { resolveGadgetBuildPlan } from '../scripts/gadgets/loader';
+import { diffDeploy, hashPages, loadDistArtifacts } from '../scripts/wiki/diff';
 
 vi.mock('../scripts/config/constants', async importOriginal => {
     const actual = await importOriginal<{ PATHS: typeof PATHS }>();
@@ -75,7 +76,7 @@ describe('gadget discovery', () => {
         const definition = join(unlisted, 'definition.toml');
         Object.assign(PATHS, { gadgets });
         await mkdir(unlisted, { recursive: true });
-        await writeFile(join(gadgets, 'Gadgets-definition-list.yaml'), '[]');
+        await writeFile(join(gadgets, 'Gadgets-definition-list.toml'), 'sections = []');
         await writeFile(join(unlisted, 'Gadget-Unlisted.js'), '/* fixture */');
         const options = { files: ['Unlisted.js'] };
         await writeFile(definition, stringify(options));
@@ -98,8 +99,10 @@ const writeIndexFixture = async (
     Object.assign(PATHS, { gadgets });
     await mkdir(dir, { recursive: true });
     await writeFile(
-        join(gadgets, 'Gadgets-definition-list.yaml'),
-        '- section: Test\n  gadgets: [sample-gadget]\n',
+        join(gadgets, 'Gadgets-definition-list.toml'),
+        stringify({
+            sections: [{ section: 'Test', gadgets: ['sample-gadget'], title: { 'zh-cn': '测试' } }],
+        }),
     );
     await writeFile(join(dir, 'definition.toml'), stringify(options));
     return dir;
@@ -197,5 +200,43 @@ describe('shared build planning', () => {
         await writeFile(join(global, 'Gadget-sample-gadget.js'), '');
         await writeFile(join(gadget, 'index.ts'), '');
         await expect(planBuild()).rejects.toThrow('Duplicate target wiki page title');
+    });
+});
+
+describe('message deployment', () => {
+    it('round-trips messages and retires each group with its owner', async () => {
+        const description = { 'zh-cn': '说明', 'zh-tw': '覆寫' };
+        const dir = await writeIndexFixture({ description });
+        await writeFile(join(dir, 'index.css'), 'body {color: red}');
+        const dist = join(root, 'dist');
+        Object.assign(PATHS, {
+            global: join(root, 'global'),
+            html: join(root, 'html'),
+            dist,
+            distGadgets: join(dist, 'gadgets'),
+            manifest: join(dist, 'manifest.json'),
+        });
+        const built = await buildAll();
+        expect((await loadDistArtifacts()).pages).toEqual(built.pages);
+        expect(built.pages['MediaWiki:Gadget-sample-gadget/zh-hant']).toBe('覆寫');
+        expect(built.pages['MediaWiki:Gadgets-definition']).not.toContain('description');
+        const oldState = Object.fromEntries(
+            Object.entries(hashPages(built.pages)).map(([title, entry]) => [title, entry.hash]),
+        );
+        await writeFile(join(dir, 'definition.toml'), stringify({ enable: false, description }));
+        const disabled = hashPages((await buildAll()).pages);
+        const removed = diffDeploy(oldState, disabled).toDelete;
+        expect(removed).toHaveLength(7);
+        expect(removed.every(title => title.startsWith('MediaWiki:Gadget-sample-gadget'))).toBe(
+            true,
+        );
+        expect(diffDeploy(oldState, disabled, false).toDelete).toEqual([]);
+        await writeFile(join(PATHS.gadgets, 'Gadgets-definition-list.toml'), 'sections = []');
+        const empty = hashPages((await buildAll()).pages);
+        expect(
+            diffDeploy(oldState, empty).toDelete.filter(title =>
+                title.startsWith('MediaWiki:Gadget-section-Test'),
+            ),
+        ).toHaveLength(6);
     });
 });

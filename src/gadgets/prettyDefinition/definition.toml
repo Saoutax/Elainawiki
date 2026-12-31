@@ -2,3 +2,6 @@ default = true
 namespaces = [8]
 contentModels = ["wikitext"]
 dependencies = ["mediawiki.util"]
+
+[description]
+zh-cn = "格式化[[MediaWiki:Gadgets-definition|小工具定义页面]]"

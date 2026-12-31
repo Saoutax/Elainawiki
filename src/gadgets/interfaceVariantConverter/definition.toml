@@ -10,3 +10,6 @@ dependencies = [
     "ext.gadget.site-lib",
     "ext.gadget.libCachedCode",
 ]
+
+[description]
+zh-cn = "自动繁简转换 <small>自动同步界面消息的繁简转换。</small>"

@@ -1,2 +1,5 @@
 hidden = true
 dependencies = ["mediawiki.util", "ext.gadget.libCachedCode"]
+
+[description]
+zh-cn = "全站支持库 <small>语言：wgULS & wgUVS & wgUXS，全局引用：mw.util.addPortletLink => window.addPortletLink & mw.util.getParamValue => window.getParamValue & $(''element'').hasClass(''className'') => window.hasClass(''element'', ''className'') & importScriptCallback => jQuery.ajax</small>"

@@ -148,6 +148,43 @@
         "pattern": "^(?!.*\\.\\.)[^/\\\\]+$"
       },
       "examples": [["CleanDeleteReasons.js"]]
+    },
+    "description": {
+      "type": "object",
+      "required": ["zh-cn"],
+      "additionalProperties": false,
+      "properties": {
+        "zh-cn": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "中文原文"
+        },
+        "main": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "覆写主页面"
+        },
+        "zh-hans": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "覆写 zh-hans"
+        },
+        "zh-tw": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "覆写 zh-tw"
+        },
+        "zh-hant": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "覆写 zh-hant"
+        },
+        "zh-hk": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "覆写 zh-hk"
+        }
+      }
     }
   },
   "default": {},

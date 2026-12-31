@@ -4,19 +4,30 @@ import process from 'node:process';
 import { consola } from 'consola';
 import { HTML_PREFIX, MEDIAWIKI, PATHS } from '../config/constants';
 import { resolveGadgetBuildPlan } from '../gadgets/loader';
+import { renderMessage } from '../gadgets/messages';
 import { collectHtmlEntries, renderHtmlPage } from '../html/render';
 import { publishBuild } from './publish';
 import { bundleScript } from './script';
 import { bundleGadgetStyle, bundleStyle } from './style';
 import { wrapCode } from './wrap';
 
-interface BuildTask {
-    srcFile: string;
+interface BuildTarget {
     relOutFile: string;
     pageTitle: string;
     baseSourcePaths: string[];
+}
+
+interface FileTask extends BuildTarget {
+    srcFile: string;
     kind: 'script' | 'css' | 'gadget-style' | 'json' | 'html';
 }
+
+interface MessageTask extends BuildTarget {
+    kind: 'message';
+    content: string;
+}
+
+type BuildTask = FileTask | MessageTask;
 
 export interface ArtifactTarget {
     title: string;
@@ -79,28 +90,32 @@ const assertNoDuplicateTasks = (tasks: BuildTask[]): void => {
 
 const executeTask = async (
     stagingDir: string,
-    { srcFile, relOutFile, pageTitle, baseSourcePaths, kind }: BuildTask,
+    task: BuildTask,
 ): Promise<{
     pageEntry: readonly [string, string];
     sourceEntry: readonly [string, string[]];
 }> => {
+    const { relOutFile, pageTitle, baseSourcePaths, kind } = task;
     let wrapped: Buffer;
     let extraModules: string[];
 
-    if (kind === 'html') {
-        wrapped = Buffer.from(await renderHtmlPage(srcFile));
+    if (kind === 'message') {
+        wrapped = Buffer.from(task.content);
+        extraModules = [];
+    } else if (kind === 'html') {
+        wrapped = Buffer.from(await renderHtmlPage(task.srcFile));
         extraModules = [];
     } else if (kind === 'json') {
-        const parsed = JSON.parse(await readFile(srcFile, 'utf8')) as unknown;
+        const parsed = JSON.parse(await readFile(task.srcFile, 'utf8')) as unknown;
         wrapped = Buffer.from(JSON.stringify(parsed));
         extraModules = [];
     } else if (kind === 'css' || kind === 'gadget-style') {
         const bundle = kind === 'gadget-style' ? bundleGadgetStyle : bundleStyle;
-        const result = await bundle(srcFile);
+        const result = await bundle(task.srcFile);
         wrapped = wrapCode(result.code);
         extraModules = result.importedFiles.filter(isUnderSrc).map(toRepoRelative);
     } else {
-        const result = await bundleScript(srcFile);
+        const result = await bundleScript(task.srcFile);
         wrapped = wrapCode(result.code);
         extraModules = result.moduleIds.filter(isUnderSrc).map(toRepoRelative);
     }
@@ -116,7 +131,7 @@ const executeTask = async (
     };
 };
 
-const gadgetFileKind = (filename: string): BuildTask['kind'] => {
+const gadgetFileKind = (filename: string): FileTask['kind'] => {
     if (filename.endsWith('.css')) {
         return 'gadget-style';
     }
@@ -130,7 +145,7 @@ export const planBuild = async (): Promise<{
     htmlCount: number;
     allTasks: BuildTask[];
 }> => {
-    const [{ definitionText, enabledGadgets, totalCount }, globalTasks, htmlEntries] =
+    const [{ definitionText, sections, enabledGadgets, totalCount }, globalTasks, htmlEntries] =
         await Promise.all([resolveGadgetBuildPlan(), collectGlobalTasks(), collectHtmlEntries()]);
 
     const gadgetTasks: BuildTask[] = enabledGadgets.flatMap(gadget =>
@@ -149,7 +164,34 @@ export const planBuild = async (): Promise<{
         baseSourcePaths: [toRepoRelative(dirname(entry))],
         kind: 'html',
     }));
-    const allTasks = [...gadgetTasks, ...globalTasks, ...htmlTasks];
+    const messages = [
+        ...sections.map(({ section, title }) => ({
+            name: `section-${section}`,
+            message: title,
+            source: 'src/gadgets/Gadgets-definition-list.toml',
+        })),
+        ...enabledGadgets.flatMap(({ name, description, dirPath }) =>
+            description
+                ? [
+                      {
+                          name,
+                          message: description,
+                          source: toRepoRelative(join(dirPath, 'definition.toml')),
+                      },
+                  ]
+                : [],
+        ),
+    ];
+    const messageTasks: MessageTask[] = messages.flatMap(({ name, message, source }) =>
+        Object.entries(renderMessage(message)).map(([variant, content]): MessageTask => ({
+            kind: 'message',
+            pageTitle: `${MEDIAWIKI.prefix}Gadget-${name}${variant === 'main' ? '' : `/${variant}`}`,
+            relOutFile: join('messages', `Gadget-${name}`, `${variant}.wiki`),
+            baseSourcePaths: [source, 'scripts/gadgets/messages.ts'],
+            content,
+        })),
+    );
+    const allTasks = [...gadgetTasks, ...globalTasks, ...htmlTasks, ...messageTasks];
     assertNoDuplicateTasks(allTasks);
 
     return {
@@ -189,7 +231,7 @@ export const buildAll = async (): Promise<BuildResult> => {
 
         const sourcePathsByTitle: Record<string, string[]> = {
             [MEDIAWIKI.gadgetsDefinition]: [
-                'src/gadgets/Gadgets-definition-list.yaml',
+                'src/gadgets/Gadgets-definition-list.toml',
                 ':(glob)src/gadgets/*/definition.toml',
             ],
             ...Object.fromEntries(results.map(r => r.sourceEntry)),

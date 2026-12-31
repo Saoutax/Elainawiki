@@ -9,3 +9,8 @@ dependencies = [
     "mediawiki.util",
     "user.options",
 ]
+
+[description]
+zh-cn = "[[w:zh:WP:维基百科工具/导航Popup|Popups导航]] <small>鼠标悬停于链接时弹出悬浮窗，有预览条目及多种维护功能。开启后请关闭[[Special:参数设置#mw-prefsection-rendering|页面预览工具]]</small>"
+zh-hant = "[[w:zh:WP:维基百科工具/导航Popup|Popups導航]] <small>鼠標懸停於鏈接時彈出懸浮窗，有預覽條目及多種維護功能。開啟後請關閉[[Special:参数设置#mw-prefsection-rendering|頁面預覽工具]]</small>"
+zh-hk = "[[w:zh:WP:维基百科工具/导航Popup|Popups導航]] <small>鼠標懸停於連結時彈出懸浮窗，有預覽條目及多種維護功能。開啟後請關閉[[Special:参数设置#mw-prefsection-rendering|頁面預覽工具]]</small>"

@@ -1,3 +1,7 @@
 default = true
 actions = ["delete"]
 rights = ["delete"]
+
+[description]
+zh-cn = "清除默认删除理由"
+zh-tw = "清除默認刪除理由"

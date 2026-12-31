@@ -2,7 +2,6 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { consola } from 'consola';
-import { load } from 'js-yaml';
 import { parse } from 'smol-toml';
 import { ZodError } from 'zod';
 import { PATHS } from '../config/constants';
@@ -24,6 +23,7 @@ export interface ResolvedGadget extends GadgetSetting {
 
 export interface GadgetBuildPlan {
     definitionText: string;
+    sections: GadgetList;
     enabledGadgets: ResolvedGadget[];
     totalCount: number;
 }
@@ -98,7 +98,7 @@ const loadAllGadgets = async (): Promise<ResolvedGadget[]> => {
 
             try {
                 const raw = parse(await readFile(join(dirPath, 'definition.toml'), 'utf8'));
-                const { enable, files, ...config } = GadgetDefinitionSchema.parse(raw);
+                const { enable, files, description, ...config } = GadgetDefinitionSchema.parse(raw);
 
                 const resolvedFiles = !enable
                     ? []
@@ -108,6 +108,7 @@ const loadAllGadgets = async (): Promise<ResolvedGadget[]> => {
                 return {
                     name,
                     dirPath,
+                    description,
                     config,
                     enable,
                     files: resolvedFiles.map(file => file.outName),
@@ -127,9 +128,9 @@ const loadAllGadgets = async (): Promise<ResolvedGadget[]> => {
 };
 
 const loadGadgetList = async (): Promise<GadgetList> => {
-    const listPath = join(PATHS.gadgets, 'Gadgets-definition-list.yaml');
+    const listPath = join(PATHS.gadgets, 'Gadgets-definition-list.toml');
     try {
-        return GadgetListSchema.parse(load(await readFile(listPath, 'utf8')));
+        return GadgetListSchema.parse(parse(await readFile(listPath, 'utf8'))).sections;
     } catch (error) {
         const detail =
             error instanceof ZodError
@@ -137,7 +138,7 @@ const loadGadgetList = async (): Promise<GadgetList> => {
                 : error instanceof Error
                   ? error.message
                   : String(error);
-        throw new Error(`[Gadgets-definition-list.yaml] Invalid list: ${detail}`, { cause: error });
+        throw new Error(`[Gadgets-definition-list.toml] Invalid list: ${detail}`, { cause: error });
     }
 };
 
@@ -153,13 +154,13 @@ export const resolveGadgetBuildPlan = async (): Promise<GadgetBuildPlan> => {
         for (const name of section.gadgets) {
             if (listedNames.has(name)) {
                 throw new Error(
-                    `[Gadgets-definition-list.yaml] Duplicate gadget "${name}" in section "${section.section}"`,
+                    `[Gadgets-definition-list.toml] Duplicate gadget "${name}" in section "${section.section}"`,
                 );
             }
             listedNames.add(name);
             if (!byName.has(name)) {
                 throw new Error(
-                    `[Gadgets-definition-list.yaml] Gadget "${name}" does not exist in src/gadgets/`,
+                    `[Gadgets-definition-list.toml] Gadget "${name}" does not exist in src/gadgets/`,
                 );
             }
         }
@@ -169,14 +170,15 @@ export const resolveGadgetBuildPlan = async (): Promise<GadgetBuildPlan> => {
         if (!listedNames.has(def.name)) {
             if (def.enable) {
                 throw new Error(
-                    `[Gadgets-definition-list.yaml] Enabled gadget "${def.name}" is not listed`,
+                    `[Gadgets-definition-list.toml] Enabled gadget "${def.name}" is not listed`,
                 );
             }
-            consola.warn(`Gadget "${def.name}" is not listed in Gadgets-definition-list.yaml`);
+            consola.warn(`Gadget "${def.name}" is not listed in Gadgets-definition-list.toml`);
         }
     }
 
     return {
+        sections: list,
         definitionText: renderGadgetsDefinition(list, byName),
         enabledGadgets: definitions.filter(def => def.enable && listedNames.has(def.name)),
         totalCount: definitions.length,

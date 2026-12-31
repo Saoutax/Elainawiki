@@ -1,0 +1,44 @@
+[[sections]]
+section = "User"
+gadgets = [
+    "popups",
+    "MarkRights",
+    "colorLinks",
+    "prettyDefinition",
+    "heimu-toggle",
+    "heimu-toggle-defaultOn",
+]
+
+[sections.title]
+zh-cn = "用户工具"
+zh-tw = "用戶工具"
+zh-hk = "用户工具"
+
+[[sections]]
+section = "Edit"
+gadgets = ["Wikiplus", "Wikiplus-highlight", "CtrlS"]
+
+[sections.title]
+zh-cn = "编辑工具"
+
+[[sections]]
+section = "Admin"
+gadgets = ["rollback-summary", "QuickUndo", "CleanDeleteReasons", "interfaceVariantConverter"]
+
+[sections.title]
+zh-cn = "管理工具"
+
+[[sections]]
+section = "Site"
+gadgets = [
+    "SiteScripts",
+    "SiteStyles",
+    "SiteTemplate",
+    "LocalObjectStorage",
+    "site-lib",
+    "libCachedCode",
+    "libBottomRightCorner",
+]
+
+[sections.title]
+zh-cn = "全站工具"

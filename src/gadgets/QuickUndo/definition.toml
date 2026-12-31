@@ -1,1 +1,4 @@
 rights = ["rollback"]
+
+[description]
+zh-cn = "快速撤销 <small>无需二次确认，无视警告</small>"

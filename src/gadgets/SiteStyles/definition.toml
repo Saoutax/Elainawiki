@@ -1,3 +1,6 @@
 hidden = true
 default = true
 type = "styles"
+
+[description]
+zh-cn = "全站CSS样式"
