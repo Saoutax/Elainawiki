@@ -1,4 +1,22 @@
 // <pre>
+import { createApp } from 'vue';
+import { getRollbackOptions } from './options.js';
+import RollbackDialog from './RollbackDialog.vue';
+
+const prompt = (): Promise<string | null> =>
+    new Promise(resolve => {
+        const root = document.createElement('div');
+        document.body.append(root);
+        const app = createApp(RollbackDialog, {
+            onFinish: (summary: string | null) => {
+                app.unmount();
+                root.remove();
+                resolve(summary);
+            },
+        });
+        app.mount(root);
+    });
+
 const noop = (): undefined => undefined;
 
 const loop = (_: unknown, ele: HTMLElement): void => {
@@ -71,6 +89,7 @@ $(() => {
     };
     $('.mw-rollback-link a').each(loop);
     const api = new mw.Api();
+    let prompting = false;
     $(document.body).on('click', async event => {
         const target = event.target;
         if (
@@ -80,6 +99,7 @@ $(() => {
         ) {
             return true;
         }
+        event.preventDefault();
         const self = $(target);
         const parent = self.parent();
         if (!self.data('href')) {
@@ -88,17 +108,16 @@ $(() => {
         if (!parent.find(self)[0]) {
             return false;
         }
-        if (mw.config.get('wgRollbacking')) {
+        if (prompting || mw.config.get('wgRollbacking')) {
             return false;
         }
-        const rollbackSummary = await oouiDialog.prompt(
-            `<ul><li>${wgULS('回退操作的编辑摘要', '還原操作的編輯摘要')}：<code>xxx// Rollback</code></li><li>${wgULS('空白则使用默认回退摘要', '留空則使用默認的還原摘要')}，${wgULS('取消则不进行回退', '取消則不進行還原')}</li></ul><hr>${wgULS('请输入回退摘要', '請輸入還原摘要')}：`,
-            {
-                title: '回退小工具',
-                size: 'medium',
-                required: false,
-            },
-        );
+        prompting = true;
+        let rollbackSummary: string | null;
+        try {
+            rollbackSummary = await prompt();
+        } finally {
+            prompting = false;
+        }
         if (rollbackSummary !== null) {
             const href = self.data('href');
             if (typeof href !== 'string') {
@@ -114,7 +133,7 @@ $(() => {
                 'text-decoration': 'none',
             });
             mw.config.set('wgRollbacking', true);
-            const summary = rollbackSummary ? `${rollbackSummary} // Rollback` : '// Rollback';
+            const { summary, markbot } = getRollbackOptions(url, rollbackSummary);
             if (url.searchParams.has('from')) {
                 try {
                     await api.post({
@@ -123,6 +142,7 @@ $(() => {
                         title: getPageTitle(url) ?? undefined,
                         user: url.searchParams.get('from') ?? undefined,
                         summary,
+                        markbot,
                         token: url.searchParams.get('token') ?? undefined,
                         format: 'json',
                     });

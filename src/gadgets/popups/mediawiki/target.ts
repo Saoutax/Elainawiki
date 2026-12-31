@@ -7,6 +7,7 @@ export interface Target {
     diff: string;
     kind: 'page' | 'diff' | 'history' | 'contribs' | 'backlinks' | 'footnote';
     rcid: string;
+    unresolvedRevision?: boolean;
 }
 export const targetFor = (href: string): Target | null => {
     try {
@@ -39,15 +40,16 @@ export const targetFor = (href: string): Target | null => {
         let diff = q.get('diff') ?? '';
         let old = q.get('oldid') ?? '';
         let kind: Target['kind'] = action === 'history' ? 'history' : 'page';
+        let unresolvedRevision = !name && Boolean(diff || old);
         const title = mw.Title.newFromText(
-            name ?? (diff || old ? mw.config.get('wgPageName') : ''),
+            name ?? (unresolvedRevision ? 'Special:PermanentLink' : ''),
         );
         if (!title) {
             return null;
         }
         name = title.getPrefixedText();
         let user = '';
-        if (title.getNamespaceId() === -1) {
+        if (!unresolvedRevision && title.getNamespaceId() === -1) {
             const [special, ...parts] = title.getMainText().split('/');
             const subject = parts.length ? parts.join('/') : (q.get('target') ?? '');
             if (/^(Contributions|Contribs|用户贡献|用戶貢獻|贡献|貢獻)$/i.test(special ?? '')) {
@@ -62,10 +64,10 @@ export const targetFor = (href: string): Target | null => {
             } else if (/^(Diff|差异|差異)$/i.test(special ?? '')) {
                 old = parts[0] ?? '';
                 diff = parts[1] ?? 'prev';
-                name = mw.config.get('wgPageName');
+                unresolvedRevision = true;
             } else if (/^(PermanentLink|永久链接|永久連結)$/i.test(special ?? '')) {
                 old = subject;
-                name = mw.config.get('wgPageName');
+                unresolvedRevision = true;
             } else {
                 return null;
             }
@@ -73,7 +75,11 @@ export const targetFor = (href: string): Target | null => {
         if (diff) {
             kind = 'diff';
         }
-        if (hash.startsWith('cite_note') && url.pathname === location.pathname) {
+        if (
+            hash.startsWith('cite_note') &&
+            url.pathname === location.pathname &&
+            url.search === location.search
+        ) {
             kind = 'footnote';
         }
         const parsed = mw.Title.newFromText(name);
@@ -93,6 +99,7 @@ export const targetFor = (href: string): Target | null => {
             old,
             hash,
             rcid: q.get('rcid') ?? '',
+            ...(unresolvedRevision ? { unresolvedRevision } : {}),
         };
     } catch {
         return null;

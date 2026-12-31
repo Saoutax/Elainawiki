@@ -3,7 +3,7 @@ $(() => {
     const bottomRightCorner = $('<div>').attr('id', 'bottomRightCorner');
     bottomRightCorner.appendTo(body);
     window.insertToBottomRightCorner = (text: string) =>
-        $('<div>').text(text).appendTo(bottomRightCorner);
+        $('<button>').attr('type', 'button').text(text).appendTo(bottomRightCorner);
 
     let $target: JQuery<HTMLElement> | undefined;
     if (mw.config.get('skin') === 'vector-2022') {

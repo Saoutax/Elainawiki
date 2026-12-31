@@ -44,3 +44,32 @@ it('does not consume the shortcut without an enabled save control', async () => 
     expect(clickMinor).not.toHaveBeenCalled();
     expect(preventDefault).not.toHaveBeenCalled();
 });
+
+it.each([true, false])(
+    'chooses only one Lua preview button (sandbox available: %s)',
+    async available => {
+        let handler:
+            | ((event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'preventDefault'>) => void)
+            | undefined;
+        const clickPreview = vi.fn<() => void>();
+        const clickSandbox = vi.fn<() => void>();
+        vi.stubGlobal('window', {
+            addEventListener: (_type: string, listener: typeof handler) => {
+                handler = listener;
+            },
+        });
+        vi.stubGlobal('mw', {
+            config: { get: () => ({ wgAction: 'edit', wgCodeEditorCurrentLanguage: 'lua' }) },
+        });
+        vi.stubGlobal('document', {
+            getElementById: () => ({ matches: () => true, click: clickPreview }),
+            querySelector: () => (available ? { matches: () => true, click: clickSandbox } : null),
+        });
+        await import('../src/gadgets/CtrlS/index');
+        const preventDefault = vi.fn<() => void>();
+        handler?.({ key: 'V', ctrlKey: true, preventDefault });
+        expect(clickPreview).toHaveBeenCalledTimes(available ? 0 : 1);
+        expect(clickSandbox).toHaveBeenCalledTimes(available ? 1 : 0);
+        expect(preventDefault).toHaveBeenCalledOnce();
+    },
+);

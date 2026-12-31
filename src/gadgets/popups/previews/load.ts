@@ -198,6 +198,9 @@ export const load = async (
         const relative = ['prev', 'next', 'cur'].includes(t.diff);
         let pair: Record<string, string | number>;
         if (!/^\d+$/.test(t.old) && relative) {
+            if (t.unresolvedRevision) {
+                return view;
+            }
             const latest = (
                 await request({ titles: t.title, prop: 'revisions', rvprop: 'ids' }, signal, 30000)
             ).query?.pages?.[0]?.revisions?.[0];
@@ -268,7 +271,8 @@ export const load = async (
                       uclimit: limit(p.contribsPreviewLimit),
                   };
         const q = (await request(opts, signal, 30000)).query;
-        for (const r of q?.usercontribs ?? q?.pages?.[0]?.revisions ?? []) {
+        for (const r of (t.kind === 'contribs' ? q?.usercontribs : q?.pages?.[0]?.revisions) ??
+            []) {
             const title = r.title ?? t.title;
             (view.revisions ??= []).push({
                 date: date(r.timestamp, p, p.dateFormatterOptions),
@@ -284,7 +288,11 @@ export const load = async (
         }
         return view;
     }
-    const hasOldid = /^\d+$/.test(t.old);
+    const oldid = t.unresolvedRevision && /^\d+$/.test(t.diff) ? t.diff : t.old;
+    const hasOldid = /^\d+$/.test(oldid);
+    if (t.unresolvedRevision && !hasOldid) {
+        return view;
+    }
     const raw = (t.ns === 10 && p.previewRawTemplates) || !p.previewKillTemplates;
     const needSource =
         raw || p.summaryData || (p.images && !p.neverGetThumbs) || filters.length > 0;
@@ -294,7 +302,7 @@ export const load = async (
         ...(needSource ? { rvslots: 'main' } : {}),
     };
     if (hasOldid) {
-        opts.revids = t.old;
+        opts.revids = oldid;
     } else {
         opts.titles = t.title;
         opts.redirects = 1;
@@ -328,7 +336,7 @@ export const load = async (
               hasOldid
                   ? {
                         action: 'parse',
-                        oldid: t.old,
+                        oldid,
                         prop: 'text|images',
                         disablelimitreport: 1,
                     }

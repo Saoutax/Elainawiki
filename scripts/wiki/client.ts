@@ -103,7 +103,10 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
     });
 
     const readCurrent = async (title: string) => {
-        const page = await bot.read(title, { rvprop: ['ids', 'content'] });
+        const page = await bot.read(title, {
+            rvprop: ['ids', 'content', 'contentmodel'],
+            redirects: false,
+        });
         if ('missing' in page) {
             return undefined;
         }
@@ -113,7 +116,11 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
                 `Cannot verify the current revision of ${title}; manual review required.`,
             );
         }
-        return { content: revision.content, revision: revision.revid };
+        return {
+            content: revision.content,
+            revision: revision.revid,
+            contentModel: revision.contentmodel,
+        };
     };
 
     const fetchDeploymentState = async (): Promise<DeploymentState> => {
@@ -158,6 +165,11 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
             async ({ title, content, summary, previousHash, contentModel }) => {
                 const current = await readCurrent(title);
                 if (current) {
+                    if (contentModel && current.contentModel !== contentModel) {
+                        throw new Error(
+                            'Current page has an unexpected content model; manual review required.',
+                        );
+                    }
                     const liveHash = sha256(current.content.trim());
                     if (liveHash === sha256(content.trim())) {
                         return;
@@ -183,7 +195,7 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
         title,
         expectedHash,
     }: DeployDeleteTask): Promise<number | undefined> => {
-        const page = await bot.read(title, { rvprop: ['ids', 'content'] });
+        const page = await bot.read(title, { rvprop: ['ids', 'content'], redirects: false });
         if ('missing' in page) {
             return undefined;
         }

@@ -29,13 +29,50 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const record = (value: unknown): Record<string, unknown> | undefined =>
     isRecord(value) ? value : undefined;
 
+const getVariantBasePage = (page: string, variants: string[]): string => {
+    const slash = page.lastIndexOf('/');
+    const languageVariants = [
+        'zh',
+        'zh-cn',
+        'zh-tw',
+        'zh-hk',
+        'zh-mo',
+        'zh-sg',
+        'zh-my',
+        'zh-hans',
+        'zh-hant',
+    ];
+    return slash !== -1 &&
+        [...variants, ...languageVariants].includes(page.slice(slash + 1)) &&
+        page.slice(slash + 1) !== '(main)'
+        ? page.slice(0, slash)
+        : page;
+};
+
 const prepareVariantSave = async (
     api: VariantSaveApi,
     targets: VariantTarget[],
     user: string | undefined,
     watchlist: string,
+    sourceRevision?: { title: string; revision: number },
 ): Promise<(getText: (source: string) => string | undefined) => Promise<VariantSaveFailure[]>> => {
     const guards = new Map<string, RevisionGuard>();
+    if (sourceRevision) {
+        const data = record(
+            await api.get({
+                action: 'query',
+                prop: 'info',
+                titles: sourceRevision.title,
+                formatversion: 2,
+                assertuser: user,
+            }),
+        );
+        const pages = record(data?.query)?.pages;
+        const page = Array.isArray(pages) && pages.length === 1 ? record(pages[0]) : undefined;
+        if (page?.lastrevid !== sourceRevision.revision) {
+            throw new Error('Source revision has changed');
+        }
+    }
     for (const { title } of targets) {
         if (guards.has(title)) {
             throw new Error(`Duplicate target: ${title}`);
@@ -51,6 +88,9 @@ const prepareVariantSave = async (
         );
         const pages = record(data?.query)?.pages;
         const page = Array.isArray(pages) && pages.length === 1 ? record(pages[0]) : undefined;
+        if (sourceRevision?.title === title && page?.lastrevid !== sourceRevision.revision) {
+            throw new Error('Source revision has changed');
+        }
         if (page?.missing === true && !page.invalid) {
             guards.set(title, { createonly: true });
         } else if (
@@ -65,6 +105,7 @@ const prepareVariantSave = async (
     }
 
     const completed = new Set<string>();
+    const submittedText = new Map<string, string>();
     return async getText => {
         const failures: VariantSaveFailure[] = [];
         for (const { title, source, summary } of targets) {
@@ -72,10 +113,11 @@ const prepareVariantSave = async (
                 continue;
             }
             try {
-                const text = getText(source);
+                const text = submittedText.get(source) ?? getText(source);
                 if (text === undefined) {
                     throw new Error('Missing preview text');
                 }
+                submittedText.set(source, text);
                 const response = record(
                     await api.postWithToken('csrf', {
                         action: 'edit',
@@ -100,4 +142,4 @@ const prepareVariantSave = async (
     };
 };
 
-export { prepareVariantSave };
+export { getVariantBasePage, prepareVariantSave };

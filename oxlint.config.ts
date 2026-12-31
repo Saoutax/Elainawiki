@@ -26,9 +26,7 @@ export default defineConfig({
             globals: {
                 $: 'readonly',
                 mw: 'readonly',
-                OO: 'readonly',
                 wgULS: 'readonly',
-                oouiDialog: 'readonly',
                 libCachedCode: 'readonly',
             },
         },

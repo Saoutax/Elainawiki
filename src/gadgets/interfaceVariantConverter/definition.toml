@@ -2,4 +2,11 @@ actions = ["view"]
 namespaces = [8]
 contentModels = ["wikitext"]
 rights = ["edit", "editinterface"]
-dependencies = ["mediawiki.api", "oojs-ui", "ext.gadget.site-lib", "ext.gadget.libCachedCode"]
+package = true
+dependencies = [
+    "vue",
+    "@wikimedia/codex",
+    "mediawiki.api",
+    "ext.gadget.site-lib",
+    "ext.gadget.libCachedCode",
+]

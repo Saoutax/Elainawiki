@@ -56,7 +56,10 @@ const builtinTransformers: Transformer[] = [
         type: 'regexp',
         match: t => t instanceof RegExp,
         encode: r => String(r),
-        decode: r => new RegExp(r.slice(1, -1)),
+        decode: r => {
+            const separator = r.lastIndexOf('/');
+            return new RegExp(r.slice(1, separator), r.slice(separator + 1));
+        },
     },
 ];
 const externalTransformers: Transformer[] = [];
@@ -133,11 +136,12 @@ class LocalObjectStorage {
         return this.#keyPrefix;
     }
     readonly #calcExpiresAtPrefix = (expires?: [number, string]): string => {
-        if (!this.#expires) {
+        const duration = expires ?? this.#expires;
+        if (!duration) {
             return '';
         }
         return `${LocalObjectStorage.#EXPIRES_PREFIX}${moment()
-            .add(expires?.[0] ?? this.#expires[0], expires?.[1] ?? this.#expires[1])
+            .add(duration[0], duration[1])
             .valueOf()}|`;
     };
     readonly #getAllKeys = (): string[] =>

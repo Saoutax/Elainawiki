@@ -1,29 +1,45 @@
-a.extiw:not([href*='elaina.miraheze.org']),
-a.extiw:not([href*='elaina.miraheze.org']):visited,
+/* Use darker link colors on light article backgrounds and brighter ones on dark surfaces. */
+a.extiw:not([href*='elaina.miraheze.org'], .heimu *),
+a.extiw:not([href*='elaina.miraheze.org'], .heimu *):visited,
 body.heimu_toggle_on span.heimu a.extiw:not([href*='elaina.miraheze.org']),
 body.heimu_toggle_on a.extiw:not([href*='elaina.miraheze.org']) span.heimu {
-    color: #00af89;
+    color: light-dark(#006d56, #62e3bf);
 }
 
-.heimu:hover a.extiw:not([href*='elaina.miraheze.org']),
-.heimu:hover a.extiw:not([href*='elaina.miraheze.org']):visited,
-a.extiw:not([href*='elaina.miraheze.org']):hover .heimu,
-a.extiw:not([href*='elaina.miraheze.org']):hover:visited .heimu {
-    color: #00d7a8;
-}
-
-a.mw-disambig,
+a.mw-disambig:not(.heimu *),
 body.heimu_toggle_on .heimu a.mw-disambig,
-body.heimu_toggle_on a.mw-disambig .heimu,
-.heimu:hover a.mw-disambig,
-a.mw-disambig:hover .heimu {
-    color: #ef8850;
+body.heimu_toggle_on a.mw-disambig .heimu {
+    color: light-dark(#9c420e, #ffb482);
 }
 
-a.mw-disambig:visited,
+a.mw-disambig:not(.heimu *):visited,
 body.heimu_toggle_on .heimu a.mw-disambig:visited,
-body.heimu_toggle_on a.mw-disambig:visited .heimu,
-.heimu:hover a.mw-disambig:visited,
-a.mw-disambig:visited:hover .heimu {
-    color: #d27138;
+body.heimu_toggle_on a.mw-disambig:visited .heimu {
+    color: light-dark(#923b0f, #edaa82);
+}
+
+/* Revealed spoilers still have a dark background, regardless of the page theme. */
+body:not(.heimu_toggle_on)
+    .heimu:is(:hover, :focus-within)
+    a.extiw:not([href*='elaina.miraheze.org']),
+body:not(.heimu_toggle_on)
+    .heimu:is(:hover, :focus-within)
+    a.extiw:not([href*='elaina.miraheze.org']):visited,
+body:not(.heimu_toggle_on)
+    a.extiw:not([href*='elaina.miraheze.org']):is(:hover, :focus-visible)
+    .heimu,
+body:not(.heimu_toggle_on)
+    a.extiw:not([href*='elaina.miraheze.org']):is(:hover, :focus-visible):visited
+    .heimu {
+    color: #a1ffe6;
+}
+
+body:not(.heimu_toggle_on) .heimu:is(:hover, :focus-within) a.mw-disambig,
+body:not(.heimu_toggle_on) a.mw-disambig:is(:hover, :focus-visible) .heimu {
+    color: #ffdec4;
+}
+
+body:not(.heimu_toggle_on) .heimu:is(:hover, :focus-within) a.mw-disambig:visited,
+body:not(.heimu_toggle_on) a.mw-disambig:is(:hover, :focus-visible):visited .heimu {
+    color: #ffe0cc;
 }
