@@ -138,7 +138,7 @@
     width: clamp(130px, 21vw, 230px);
     padding: 7px 10px;
     font: inherit;
-    background: var(--paper);
+    background: light-dark(#fff, var(--paper));
     color: var(--ink);
     border: 1px solid var(--line);
 }

@@ -6,9 +6,9 @@
 }
 :root {
     color-scheme: light;
-    --elaina-paper: light-dark(#f3ecdf, #222029);
+    --elaina-paper: light-dark(#fcfaf7, #222029);
     --elaina-sheet: light-dark(#fff8e9, #2c2730);
-    --elaina-ink: light-dark(#352c30, #f4e9df);
+    --elaina-ink: light-dark(#2d2930, #f4e9df);
     --elaina-muted: light-dark(#655656, #cbbcc1);
     --elaina-line: light-dark(#b19a7b, #786675);
     --elaina-accent: light-dark(#664756, #e7bdd0);

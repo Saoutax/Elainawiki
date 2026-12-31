@@ -2,6 +2,7 @@
     --font-family-citizen-base:
         ui-sans-serif, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
         'Noto Color Emoji';
+    --elaina-control-bg: light-dark(#fff, var(--elaina-sheet));
     --elaina-control-border: light-dark(#947b66, #957f91);
     --elaina-action: light-dark(#664756, #80566c);
     --elaina-action-hover: color-mix(in srgb, var(--elaina-action) 88%, #000);
@@ -74,6 +75,10 @@
     --border-color-input--hover: var(--elaina-accent-hover);
 }
 
+.skin-citizen .citizen-header {
+    background-color: light-dark(#f4efe8, var(--elaina-paper));
+}
+
 .skin-citizen :where(.citizen-page-header, .citizen-sticky-header, .citizen-footer) {
     border-block-color: var(--elaina-rule);
 }
@@ -96,14 +101,18 @@
 }
 
 .skin-citizen :where(.oo-ui-textInputWidget, .cdx-text-input, .cdx-text-area) {
-    --background-color-base: var(--elaina-sheet);
+    --background-color-base: var(--elaina-control-bg);
     --border-color-base: var(--elaina-control-border);
+}
+
+.skin-citizen :where(.oo-ui-dropdownWidget, .oo-ui-comboBoxInputWidget, .cdx-select) {
+    --background-color-interactive-subtle: var(--elaina-control-bg);
 }
 
 .skin-citizen #editform #wpTextbox1:not(:disabled, [readonly]) {
     box-sizing: border-box;
     padding: 0.75rem;
-    background-color: var(--elaina-sheet);
+    background-color: var(--elaina-control-bg);
     border: 1px solid var(--elaina-control-border);
     border-radius: var(--border-radius-base);
 }
