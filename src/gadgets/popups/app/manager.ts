@@ -1,0 +1,339 @@
+import { reactive, ref } from 'vue';
+import { type Target, targetFor } from '../mediawiki/target';
+import { load, type Preview } from '../previews/load';
+import { prefs } from '../settings/sync';
+
+export interface Panel {
+    id: number;
+    parent: number;
+    target: Target;
+    anchor: HTMLAnchorElement;
+    x: number;
+    y: number;
+    z: number;
+    pinned: boolean;
+    dragging: boolean;
+    menu: boolean;
+    loading: boolean;
+    failed: boolean;
+    preview?: Preview;
+}
+export const panels = reactive<Panel[]>([]);
+export const dialog = ref(false);
+export const rights = ref<string[]>([]);
+export const previews = ref(true);
+const controllers = new Map<number, AbortController>();
+const timers = new Map<number, number>();
+let disabled = false;
+let serial = 0;
+let layer = 0;
+let pending: HTMLAnchorElement | undefined;
+let original: string | null = null;
+let opening = 0;
+let warming: AbortController | undefined;
+let hover = 0;
+let focus = 0;
+const restore = () => {
+    window.clearTimeout(opening);
+    warming?.abort();
+    warming = undefined;
+    if (pending && original !== null) {
+        pending.title = original;
+    }
+    pending = undefined;
+    original = null;
+};
+export const raise = (p: Panel): void => {
+    p.z = ++layer;
+};
+const byId = (id: number) => panels.find(item => item.id === id);
+const cancel = (id: number) => {
+    window.clearTimeout(timers.get(id));
+    timers.delete(id);
+};
+export const close = (p: Panel): void => {
+    cancel(p.id);
+    controllers.get(p.id)?.abort();
+    controllers.delete(p.id);
+    const idx = panels.indexOf(p);
+    if (idx >= 0) {
+        panels.splice(idx, 1);
+    }
+    for (const child of panels.filter(item => item.parent === p.id && !item.pinned)) {
+        close(child);
+    }
+};
+export const disable = (): void => {
+    disabled = true;
+    restore();
+    for (const p of panels.slice()) {
+        close(p);
+    }
+};
+export const chain = (id: number): Set<number> => {
+    const ids = new Set<number>();
+    let p = byId(id);
+    while (p) {
+        ids.add(p.id);
+        p = byId(p.parent);
+    }
+    return ids;
+};
+export const schedule = (): void => {
+    const keep = new Set([...chain(hover), ...chain(focus)]);
+    for (const p of panels) {
+        if (p.dragging || p.menu) {
+            for (const id of chain(p.id)) {
+                keep.add(id);
+            }
+        }
+    }
+    for (const p of panels) {
+        if (keep.has(p.id) || p.pinned || dialog.value) {
+            cancel(p.id);
+            continue;
+        }
+        if (!timers.has(p.id)) {
+            timers.set(
+                p.id,
+                window.setTimeout(() => close(p), prefs.hideDelay),
+            );
+        }
+    }
+};
+export const pin = (p: Panel): void => {
+    p.pinned = !p.pinned;
+    if (p.pinned) {
+        p.parent = 0;
+    }
+    schedule();
+};
+export const refresh = async (p: Panel): Promise<void> => {
+    controllers.get(p.id)?.abort();
+    const controller = new AbortController();
+    controllers.set(p.id, controller);
+    p.loading = true;
+    p.failed = false;
+    try {
+        const data = await load(p.target, { ...prefs }, controller.signal);
+        if (prefs.lazyPreviews) {
+            await new Promise<void>(resolve => {
+                requestAnimationFrame(() => resolve());
+            });
+        }
+        if (!controller.signal.aborted) {
+            p.preview = data;
+        }
+    } catch (error) {
+        if (!controller.signal.aborted) {
+            p.failed = true;
+            if (prefs.debugging) {
+                console.warn(error);
+            }
+        }
+    } finally {
+        if (!controller.signal.aborted) {
+            controllers.delete(p.id);
+            p.loading = false;
+        }
+    }
+};
+export const canLoad = (t: Target): boolean =>
+    previews.value &&
+    prefs.previews &&
+    !prefs.simplePopups &&
+    (t.ns !== 6 || prefs.imagePopupsForImages);
+const locate = (node: EventTarget | null) =>
+    node instanceof Element
+        ? Number(node.closest<HTMLElement>('[data-ep-id]')?.dataset.epId) || 0
+        : 0;
+const open = (anchor: HTMLAnchorElement, target: Target, parent: number, keyboard: boolean) => {
+    if (!anchor.isConnected || disabled || dialog.value || (parent && !byId(parent))) {
+        return;
+    }
+    let panel = panels.find(p => p.anchor === anchor && !p.pinned);
+    if (!panel) {
+        const rect = anchor.getBoundingClientRect();
+        const id = ++serial;
+        panels.push({
+            id,
+            parent,
+            anchor,
+            target,
+            x: rect.left,
+            y: rect.bottom + 5,
+            z: ++layer,
+            pinned: false,
+            dragging: false,
+            menu: false,
+            loading: false,
+            failed: false,
+        });
+        panel = byId(id);
+        if (!panel) {
+            return;
+        }
+        if (canLoad(target) && !prefs.previewButton) {
+            void refresh(panel);
+        }
+    }
+    if (keyboard) {
+        focus = panel.id;
+    } else {
+        hover = panel.id;
+    }
+    schedule();
+};
+const enter = (event: PointerEvent | FocusEvent) => {
+    if (disabled || dialog.value || !(event.target instanceof Element)) {
+        return;
+    }
+    const keyboard = event.type === 'focusin';
+    if (!keyboard && 'pointerType' in event && event.pointerType === 'touch') {
+        return;
+    }
+    const anchor = event.target.closest('a');
+    const parent = locate(event.target);
+    const id = panels.find(p => p.anchor === anchor && !p.pinned)?.id ?? parent;
+    if (keyboard) {
+        focus = id;
+    } else {
+        hover = id;
+    }
+    schedule();
+    if (anchor === pending) {
+        return;
+    }
+    restore();
+    if (
+        !(anchor instanceof HTMLAnchorElement) ||
+        anchor.matches('.new.external,.nopopups,[download]') ||
+        anchor.closest(
+            '.ep-head,.ep-actions,.ep-classic,.ep-settings,.nopopups,[data-nopopups],#mw-navigation .vector-search-box',
+        )
+    ) {
+        return;
+    }
+    if (parent && !prefs.subpopups) {
+        return;
+    }
+    if (
+        !parent &&
+        prefs.onlyArticleLinks &&
+        !anchor.closest(
+            '#content,#mw_content,#article,.vector-body,.mw-echo-ui-overlay,.mw-echo-ui-notificationItemWidget,.mw-parser-output',
+        )
+    ) {
+        return;
+    }
+    if (!prefs.tocLinks && anchor.closest('.toc,#toc,.vector-toc')) {
+        return;
+    }
+    if (
+        'getModifierState' in event &&
+        prefs.modifier !== 'none' &&
+        event.getModifierState(prefs.modifier) !== (prefs.modifierAction === 'enable')
+    ) {
+        return;
+    }
+    const t = targetFor(anchor.href);
+    if (!t) {
+        return;
+    }
+    pending = anchor;
+    if (prefs.removeTitles) {
+        original = anchor.getAttribute('title');
+        anchor.removeAttribute('title');
+    }
+    if (!prefs.lazyDownloads && canLoad(t) && !prefs.previewButton) {
+        const controller = new AbortController();
+        warming = controller;
+        void load(t, { ...prefs }, controller.signal).catch(() => undefined);
+    }
+    opening = window.setTimeout(() => {
+        open(anchor, t, parent, keyboard);
+        warming?.abort();
+        warming = undefined;
+    }, prefs.delay);
+};
+const exit = (event: PointerEvent | FocusEvent) => {
+    if (event.type === 'focusout') {
+        focus = locate(event.relatedTarget);
+    } else {
+        hover = locate(event.relatedTarget);
+    }
+    if (
+        pending &&
+        (!(event.relatedTarget instanceof Node) || !pending.contains(event.relatedTarget))
+    ) {
+        restore();
+    }
+    schedule();
+};
+const keydown = (e: KeyboardEvent) => {
+    if (dialog.value || e.defaultPrevented) {
+        return;
+    }
+    const active = byId(focus) ?? byId(hover) ?? [...panels].sort((a, b) => b.z - a.z)[0];
+    if (!active) {
+        return;
+    }
+    if (e.key === 'Escape') {
+        e.preventDefault();
+        if (active.menu) {
+            active.menu = false;
+            schedule();
+        } else {
+            if (focus === active.id) {
+                active.anchor.focus();
+            }
+            restore();
+            close(active);
+        }
+    } else if (e.key === 'Tab' && !e.shiftKey && document.activeElement === active.anchor) {
+        const first = document.querySelector<HTMLElement>(
+            `[data-ep-id="${String(active.id)}"] button`,
+        );
+        if (first) {
+            e.preventDefault();
+            first.focus();
+        }
+    } else if (
+        prefs.activeNavlinks &&
+        (hover || focus) &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !(
+            e.target instanceof Element &&
+            e.target.closest('input,textarea,select,[contenteditable]')
+        )
+    ) {
+        document
+            .querySelectorAll<HTMLElement>(`[data-ep-id="${String(active.id)}"] [data-shortcut]`)
+            .forEach(el => {
+                if (!e.defaultPrevented && el.dataset.shortcut === e.key) {
+                    e.preventDefault();
+                    el.click();
+                }
+            });
+    }
+};
+export const listen = (): void => {
+    void mw.user.getRights().then(value => {
+        rights.value = value;
+    });
+    document.addEventListener('pointerover', enter);
+    document.addEventListener('pointerout', exit);
+    document.addEventListener('focusin', enter);
+    document.addEventListener('focusout', exit);
+    document.addEventListener('keydown', keydown);
+    document.addEventListener('pointerdown', e => {
+        for (const p of panels) {
+            if (p.id !== locate(e.target)) {
+                p.menu = false;
+            }
+        }
+        schedule();
+    });
+};

@@ -1,4 +1,5 @@
 import { rolldown } from 'rolldown';
+import { vuePlugin } from './vue';
 
 export interface ScriptBundleOutput {
     code: string;
@@ -12,6 +13,8 @@ export const bundleScript = async (entryFile: string): Promise<ScriptBundleOutpu
     const bundle = await rolldown({
         input: entryFile,
         platform: 'browser',
+        plugins: [vuePlugin],
+        external: ['vue', '@wikimedia/codex'],
         transform: {
             target: 'es2017',
         },

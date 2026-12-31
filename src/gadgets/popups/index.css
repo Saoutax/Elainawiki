@@ -1,275 +1,517 @@
-.popupMoreLink {
-    display: block;
-    text-align: right;
-    cursor: pointer;
-}
-
-ins.popupDiff {
-    background: #afe;
-}
-
-del.popupDiff {
-    background: #ffe6e6;
-}
-
-/* Dark mode fixes */
-html.skin-theme-clientpref-night ins.popupDiff {
-    background: #026c5f;
-}
-html.skin-theme-clientpref-night del.popupDiff {
-    background: #89474b;
-}
-@media (prefers-color-scheme: dark) {
-    html.skin-theme-clientpref-os ins.popupDiff {
-        background: #026c5f;
-    }
-    html.skin-theme-clientpref-os del.popupDiff {
-        background: #89474b;
-    }
-}
-
-#selectionPreview {
-    border: 2px solid var(--border-color-subtle, #c8ccd1);
-    background-color: var(--background-color-progressive-subtle, #eaf3ff);
-    padding: 6px;
-}
-
-.navpopup {
-    border: 1px solid var(--border-color-base, #a2a9b1);
-    background-color: var(--background-color-base, #fff);
+.ep-window,
+.ep-settings {
+    --ep-line: var(--border-color-subtle, #dadde3);
+    --ep-accent: var(--color-progressive, #36c);
+    --ep-bg: var(--background-color-base, #fff);
+    --ep-muted: var(--color-subtle, #54595d);
+    --ep-wash: var(--background-color-neutral-subtle, #f8f9fa);
     color: var(--color-base, #202122);
-    padding: 10px;
-    padding-bottom: 5px;
-    font-size: 11px;
-    box-shadow: 0 3px 8px rgba(50, 50, 50, 0.35);
-    word-wrap: break-word;
+    font:
+        14px/1.55 system-ui,
+        sans-serif;
 }
-
-.navpopup hr {
-    color: #aaa !important;
-    background-color: #aaa !important;
+.ep-window {
+    position: fixed;
+    max-width: calc(100vw - 12px);
+    overflow-wrap: anywhere;
 }
-
-/* Configure Drag bar color */
-.popupDrag {
-    background-color: #ffbe20;
-    height: 5px;
-    margin-top: -5px;
-    margin-bottom: 5px;
+.ep-window .cdx-card {
+    box-shadow: var(--box-shadow-drop-medium, 0 2px 8px #0002);
 }
-
-.popupDragHandle {
-    cursor: move;
-    position: relative;
+.ep-window .cdx-card__text {
+    min-width: 0;
+    width: 100%;
 }
-
-/* menu magic - many thanks to [[User:Zocky]]! */
-
-/* popups */
-.popup_menu {
-    display: none;
-    position: absolute;
-    left: 0;
-    margin: 0;
-    margin-top: 1.4em;
-    line-height: 1.25em;
-    top: 0;
-    z-index: 2;
-    width: 10em;
-    background: var(--background-color-base, #fff);
-    border: 1px solid grey;
-    padding: 0 !important;
-    margin-left: -6px;
-    border-width: 1px 1px 1px 6px;
+.ep-window .cdx-card__text__title,
+.ep-window .cdx-card__text__description {
+    overflow: visible;
+    white-space: normal;
 }
-
-.popup_menu li {
-    /* both: popup_menu_row and popup_menu_item */
-    list-style: none;
-    margin: 0;
+.ep-window .ep-actions {
+    display: block;
+    max-height: min(65vh, 500px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+.ep-actions .ep-group {
+    border-top: 1px solid var(--ep-line);
+    padding: 6px 0;
+}
+.ep-actions .ep-group:last-child {
+    padding-bottom: 0;
+}
+.ep-actions small {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ep-muted);
+    padding-inline-start: 6px;
+}
+.ep-actions .ep-items {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(68px, 100%), 1fr));
+    gap: 2px;
+    margin-top: 3px;
+}
+.ep-actions .ep-items > .cdx-button {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    height: auto;
+    min-width: 0;
+    gap: 5px;
+    padding: 7px 1px;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.35;
+    text-decoration: none;
+    color: var(--color-base, #202122);
+    border-radius: 5px;
+    border-color: transparent;
+    background-color: transparent;
+}
+.ep-actions .ep-items > .cdx-button:hover,
+.ep-actions .ep-items > .cdx-button:focus-visible,
+.ep-head .cdx-button[aria-expanded='true'] {
+    background: var(--background-color-progressive-subtle, #eaf3ff);
+    color: var(--ep-accent);
+}
+.ep-actions .cdx-button:hover .cdx-icon {
+    color: inherit;
+}
+.ep-actions .cdx-button[aria-label='封禁'] {
+    color: var(--color-destructive, #bf3c2c);
+}
+.ep-classic .ep-items .cdx-button {
+    height: auto;
+    min-width: 0;
+    padding: 0;
+    font-weight: normal;
+    font-size: inherit;
+}
+.ep-window .ep-head > a {
+    flex: 0 1 auto;
+    margin-right: auto;
+}
+.ep-window .ep-head {
+    padding: 0;
+    margin: -4px 0 4px;
+}
+.ep-window .ep-body {
+    max-height: calc(70vh - 60px);
+    padding: 10px 0 0;
+}
+.ep-window:has(.ep-classic:not([style*='display: none'])) .ep-body {
+    max-height: 38vh;
+}
+.ep-window .ep-classic {
+    overflow: auto;
+    max-height: 20vh;
+    font-weight: 400;
+}
+.ep-classic button {
+    border: 0;
+    background: none;
+    cursor: pointer;
+    color: var(--ep-accent);
+    font: inherit;
     padding: 0;
 }
-
-.popup_menu a {
-    display: block;
-    padding: 3px;
+.ep-window.ep-fixed .cdx-card {
+    border-color: var(--ep-accent);
 }
-
-.popup_menu_row a {
-    display: inline-block;
-}
-
-.popup_menu_row {
-    color: #aaa;
-}
-
-.popup_drop {
-    display: inline;
-    position: relative;
-}
-
-.popup_drop a,
-.popup_drop a:visited {
-    padding: 3px;
-    margin: 0;
-    font-weight: bold;
-}
-
-.popup_drop:hover .popup_menu,
-.popup_drop .popup_menu:hover {
-    display: inline;
-    padding: 2px;
-}
-
-.popup_drop:hover {
-    background: #ccf;
-    color: #44f;
-}
-
-/* other colours, styles and so on */
-.popup_menu a:hover {
-    background: grey;
-    color: #fff;
+.ep-window a,
+.ep-window a:visited {
+    color: var(--ep-accent);
     text-decoration: none;
 }
-
-.popup_mainlink {
-    font-size: 140%;
-    font-weight: bold;
+.ep-window a:hover {
+    text-decoration: underline;
 }
 
-.popup_mainlink a {
-    color: var(--color-emphasized, #000);
-}
-
-a.popup_change_title_link {
-    color: #152;
-}
-
-/* Dark mode fixes */
-html.skin-theme-clientpref-night a.popup_change_title_link {
-    color: #25b84a;
-}
-@media (prefers-color-scheme: dark) {
-    html.skin-theme-clientpref-os a.popup_change_title_link {
-        color: #25b84a;
-    }
-}
-
-.popup_diff_dates {
-    font-style: italic;
-    background: none;
-}
-
-.popup_menu_item a {
-    display: block;
-}
-
-.popup_history_row_even {
-    background: var(--background-color-neutral, #eaecf0);
-}
-
-.popup_history_date {
-    font-weight: bold;
-    font-size: 120%;
-}
-
-.popup_history_row_odd,
-.popup_history_row_even {
+.ep-head {
     display: flex;
-}
+    align-items: center;
+    gap: 2px;
 
-.popup_history_row_even td:nth-child(3),
-.popup_history_row_odd td:nth-child(3) {
-    flex: 3;
-    word-break: break-word;
+    cursor: grab;
+    touch-action: none;
 }
-.popup_history_row_even td:nth-child(4),
-.popup_history_row_odd td:nth-child(4) {
-    flex: 7;
-    word-break: break-word;
+.ep-drag .ep-head {
+    cursor: grabbing;
+    user-select: none;
 }
-.popup_history_row_even > td:not(:last-child),
-.popup_history_row_odd > td:not(:last-child) {
-    margin-right: 2px;
+.ep-head > a {
+    font-size: 16px;
+    font-weight: 650;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
-
-/* disable interwiki styling */
-.popupPreview a.extiw,
-.popupPreview a.extiw:active {
-    color: #36b;
-    background: none;
-    padding: 0;
+.ep-head .cdx-button {
+    min-width: 30px;
+    padding-inline: 6px;
+    flex-shrink: 0;
 }
-
-.popupPreview .external {
-    color: #36b;
+.ep-head .cdx-button[aria-pressed='true'] {
+    color: var(--ep-accent);
+    background: var(--background-color-progressive-subtle, #eaf3ff);
 }
-
-/* this can be used in the content area to switch off
-special external link styling */
-.popupPreview .plainlinks a {
-    background: none !important;
-    padding: 0 !important;
+.ep-body {
+    overflow: auto;
+    overscroll-behavior: contain;
+    border-top: 1px solid var(--ep-line);
 }
-
-/*
-	Mouse safe zones for popup menu.
-*/
-
-/* eye guide suggestion */
-.popup_menu:hover {
-    box-shadow: 0 0 5px 5px rgba(179, 179, 255, 0.3);
+.ep-body:empty {
+    display: none;
 }
-/* Dark mode fixes */
-html.skin-theme-clientpref-night .popup_menu:hover {
-    box-shadow: 0 0 5px 5px rgba(0, 0, 90, 0.3);
-}
-@media (prefers-color-scheme: dark) {
-    html.skin-theme-clientpref-os .popup_menu:hover {
-        box-shadow: 0 0 5px 5px rgba(0, 0, 90, 0.3);
-    }
-}
-
-/* trapezoid guide for the cursor */
-.popup_menu::before {
-    content: '';
+.ep-grid aside > button {
     display: block;
-    position: absolute;
-    height: 1.5em;
-    top: -1.4em;
-    left: -1.2em;
-    width: calc(2 * var(--navpop-m-len, 6ch));
-    transform: perspective(1px) rotateX(1deg);
+    width: 100%;
+    padding: 7px 10px;
+    border: 0;
+    text-align: start;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
 }
-
-/* make the trapezoid go behing menu items */
-.popup_menu::before {
-    z-index: 1;
+.ep-grid aside > button:hover {
+    background: var(--ep-wash);
 }
-
-.popup_menu li {
-    position: relative;
+.ep-row {
+    white-space: pre-wrap;
+    line-height: 1.65;
+}
+.ep-row + .ep-row {
+    margin-top: 5px;
+}
+.ep-row.added,
+.ep-row.removed,
+.ep-row.context {
+    padding: 4px 7px;
+    border-inline-start: 3px solid var(--ep-line);
+}
+.ep-row.added {
+    background: #14866d18;
+    border-color: #14866d;
+}
+.ep-row.removed {
+    background: #d7333315;
+    border-color: #d73333;
+}
+.ep-thumb {
+    float: inline-end;
+    margin: 0 0 8px 12px;
+}
+.ep-thumb img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 4px;
+}
+.ep-body footer,
+.ep-status {
+    clear: both;
+    border-top: 1px solid var(--ep-line);
+    padding-top: 8px;
+    margin-top: 10px;
+    color: var(--ep-muted);
+    font-size: 12px;
+}
+.ep-settings.cdx-dialog {
+    width: min(820px, 96vw);
+    max-width: 96vw;
+}
+.ep-grid {
+    display: grid;
+    grid-template-columns: 175px minmax(0, 1fr);
+    gap: 20px;
+}
+.ep-grid aside {
+    border-inline-end: 1px solid var(--ep-line);
+    padding-inline-end: 14px;
+}
+.ep-grid aside .cdx-text-input {
+    margin-bottom: 12px;
+}
+.ep-grid aside > button {
+    border-radius: 4px;
+    margin-bottom: 3px;
+}
+.ep-grid aside > button[aria-current='true'] {
+    color: var(--ep-accent);
+    font-weight: bold;
+    background: var(--background-color-progressive-subtle, #eaf3ff);
+}
+.ep-fields {
+    height: min(48vh, 470px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 0 10px 4px 2px;
+}
+.ep-field {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 11px 0;
+    border-bottom: 1px solid var(--ep-line);
+}
+.ep-field label {
+    line-height: 1.5;
+}
+.ep-field :is(.cdx-select, .cdx-text-input) {
+    width: 48%;
+    min-width: 0;
+}
+.ep-fields [role='alert'] {
+    color: var(--color-error, #bf3c2c);
+    position: sticky;
+    top: 0;
+    background: var(--ep-bg);
     z-index: 2;
 }
-
-/* additional hover margin on the sides */
-.popup_menu li::before {
-    content: '';
-    display: block;
-    position: absolute;
-    top: 0;
-    height: calc(100% + 0.5em);
-    left: -1.7em;
-    width: 1.7em;
+.ep-sample.cdx-card {
+    max-width: 100%;
+    box-sizing: border-box;
+    margin: 6px auto 12px;
 }
-
-.popup_menu li::after {
-    content: '';
+.ep-sample-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--ep-accent);
+}
+.ep-sample p > span {
+    float: right;
+    max-width: 45%;
+    background: var(--ep-wash);
+    text-align: center;
+    height: 48px;
+    line-height: 48px;
+}
+@media (max-width: 600px) {
+    .ep-grid {
+        display: block;
+    }
+    .ep-grid aside {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px;
+        border: 0;
+        padding: 0;
+    }
+    .ep-grid aside .cdx-text-input {
+        width: 100%;
+        margin-bottom: 6px;
+    }
+    .ep-grid aside > button {
+        width: 32%;
+        padding: 5px 0;
+        text-align: center;
+        font-size: 13px;
+    }
+    .ep-fields {
+        height: 40vh;
+        padding-right: 2px;
+    }
+    .ep-settings.cdx-dialog {
+        max-width: 100vw;
+    }
+}
+.ep-settings .ep-grid .cdx-text-input,
+.ep-settings .ep-grid .cdx-select {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+.ep-settings .ep-grid aside .cdx-text-input {
+    width: 100%;
+}
+.ep-settings .ep-field :is(.cdx-text-input, .cdx-select) {
+    width: 48%;
+}
+.ep-grid aside,
+.ep-fields {
+    min-width: 0;
+}
+.ep-grid .cdx-text-input__input {
+    min-width: 0;
+}
+.ep-window .ep-head .cdx-button {
+    align-items: center;
+    justify-content: center;
+    display: inline-flex;
+}
+.ep-settings .ep-field label {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.ep-grid aside > button {
+    box-sizing: border-box;
+}
+.ep-window .ep-body,
+.ep-window .ep-row,
+.ep-window .ep-body a,
+.ep-window .ep-classic {
+    font-size: 14px;
+    line-height: 1.55;
+}
+.ep-window .ep-body footer {
+    font-size: 12px;
+    line-height: 1.5;
+}
+.ep-window .ep-head > a {
+    font-size: 16px;
+}
+.ep-settings .ep-sample p {
+    font-size: 14px;
+    line-height: 1.55;
+}
+.ep-profile {
+    margin-block-end: 10px;
+}
+.ep-person,
+.ep-roles,
+.ep-stats,
+.ep-stats span,
+.ep-comparison,
+.ep-revision > div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.ep-avatar {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    background: var(--background-color-progressive-subtle, #eaf3ff);
+    border-radius: 50%;
+}
+.ep-avatar .cdx-icon {
+    color: var(--ep-accent);
+}
+.ep-person b,
+.ep-metrics b {
+    color: var(--color-base, #202122);
+    font-weight: 600;
+}
+.ep-roles,
+.ep-metrics span,
+.ep-comparison,
+.ep-notes,
+.ep-window .ep-revision > div a {
+    font-size: 12px;
+    color: var(--ep-muted);
+}
+.ep-metrics {
+    display: flex;
+    margin-top: 10px;
+    padding: 9px 12px;
+    background: var(--ep-wash);
+    border-radius: 4px;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+.ep-metrics > * {
+    flex: 1 0 auto;
+    display: grid;
+    gap: 1px;
+}
+.ep-metrics > * + * {
+    border-inline-start: 1px solid var(--ep-line);
+    padding-inline-start: 16px;
+}
+.ep-metrics a b,
+.ep-window .ep-revision > div a + a {
+    color: var(--ep-accent);
+}
+.ep-stats,
+.ep-notes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+}
+.ep-stats span {
+    gap: 4px;
+}
+.ep-stats .cdx-icon,
+.ep-comparison .cdx-icon {
+    color: var(--ep-muted);
+}
+.ep-comparison,
+.ep-revision > div {
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+.ep-revision + .ep-revision {
+    border-top: 1px solid var(--ep-line);
+    padding-top: 9px;
+    margin-top: 9px;
+}
+.ep-related {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px 12px;
+    margin-top: 10px;
+}
+.ep-related strong {
+    color: var(--ep-muted);
+    width: 100%;
+    font-size: 12px;
+}
+.ep-notes {
+    margin-top: 6px;
+}
+.ep-window .ep-roles a {
+    font-size: 12px;
+}
+.ep-window .ep-metrics span {
     display: block;
-    position: absolute;
-    top: 0;
-    height: calc(100% + 0.5em);
-    left: calc(10em - 1px); /* depends on the width of the menu */
-    width: 1em;
+}
+.ep-settings .ep-field .cdx-select-vue,
+.ep-settings .ep-field .cdx-select-vue__handle {
+    min-width: 0;
+    max-width: 100%;
+}
+.ep-settings .ep-field .cdx-select-vue {
+    width: 48%;
+}
+.ep-last-edit {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    color: var(--ep-muted);
+    margin-top: 10px;
+}
+.ep-window .ep-last-edit,
+.ep-window .ep-last-edit a {
+    font-size: 13px;
+}
+.ep-last-edit .cdx-icon {
+    color: inherit;
+}
+.ep-last-edit :last-child {
+    margin-inline-start: auto;
+}
+.ep-retry {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+}
+.ep-retry .cdx-message {
+    font-size: 14px;
+    line-height: 1.5;
+}
+.ep-retry .cdx-button {
+    margin-inline-start: auto;
+    flex-shrink: 0;
+    font-size: 14px;
 }

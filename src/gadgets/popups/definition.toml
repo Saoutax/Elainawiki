@@ -1,1 +1,10 @@
-dependencies = ["mediawiki.user", "mediawiki.util", "user.options"]
+package = true
+dependencies = [
+    "vue",
+    "@wikimedia/codex",
+    "mediawiki.api",
+    "mediawiki.Title",
+    "mediawiki.user",
+    "mediawiki.util",
+    "user.options",
+]

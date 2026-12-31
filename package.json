@@ -13,10 +13,11 @@
     "build": "tsx --tsconfig tsconfig.node.json scripts/cli.ts build",
     "deploy": "tsx --tsconfig tsconfig.node.json scripts/cli.ts deploy",
     "dev": "tsx watch --tsconfig tsconfig.node.json --include \"dev/**/*\" --include \"src/html/**/*\" --include \"src/gadgets/**/*\" dev/server.ts",
+    "dev:popups": "pnpm run build && node dev/popups.mjs",
     "fmt": "oxfmt",
     "lint": "oxlint",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
+    "typecheck": "node scripts/check-vue.mjs --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
     "validate": "tsx --tsconfig tsconfig.node.json scripts/cli.ts validate"
   },
   "dependencies": {
@@ -37,10 +38,15 @@
     "@tailwindcss/postcss": "^4.3.5",
     "@types/jquery": "^4.0.1",
     "@types/js-yaml": "^4.0.9",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^25.5.0",
     "@types/oojs-ui": "^0.50.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@vue/compiler-sfc": "^3.5.48",
+    "@wikimedia/codex": "^2.9.0",
+    "@wikimedia/codex-icons": "2.9.0",
+    "jsdom": "^31.3.0",
     "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
     "oxlint-tsgolint": "^7.0.2009",
@@ -50,7 +56,10 @@
     "tailwindcss": "^4.3.5",
     "types-mediawiki": "^2.2.0",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
+    "typescript-vue": "npm:typescript@^6.0.3",
+    "vitest": "^5.1.2",
+    "vue": "^3.5.48",
+    "vue-tsc": "^3.4.5"
   },
   "packageManager": "pnpm@10.33.0"
 }

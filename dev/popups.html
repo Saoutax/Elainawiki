@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-CN">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>导航弹窗 · 本地预览</title>
+    <link rel="stylesheet" href="/codex.css" />
+    <link rel="stylesheet" href="/popups.css" />
+    <style>
+        body {
+            margin: 0;
+            font: 16px/1.8 system-ui;
+            color: #202122;
+            background: #f8f9fa;
+        }
+        main {
+            max-width: 850px;
+            margin: 8vh auto;
+            padding: 2em;
+            background: white;
+            border: 1px solid #eaecf0;
+        }
+        a {
+            color: #36c;
+            text-decoration: none;
+        }
+        a:hover {
+            text-decoration: underline;
+        }
+        h1 {
+            border-bottom: 1px solid #a2a9b1;
+            font-family: serif;
+            font-weight: 500;
+        }
+        main > nav {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+        }
+        small {
+            color: #54595d;
+        }
+        iframe {
+            width: 390px;
+            height: 720px;
+            border: 1px solid #a2a9b1;
+            display: block;
+            margin: auto;
+            max-width: 98vw;
+        }
+        @media (max-width: 500px) {
+            main {
+                margin: 0;
+                padding: 1em;
+            }
+        }
+    </style>
+    <main id="content">
+        <small>魔女之旅 Wiki · 本地模拟数据</small>
+        <h1>导航弹窗</h1>
+        <p>
+            将鼠标悬停在<a href="/wiki/伊蕾娜">伊蕾娜</a>或<a href="/wiki/魔女之旅">魔女之旅</a
+            >上，继续浏览弹窗内的链接。
+        </p>
+        <nav>
+            <a href="/wiki/User:旅人">用户</a><a href="/wiki/Category:人物">分类</a
+            ><a href="/wiki/伊蕾娜?action=history">历史</a
+            ><a href="/wiki/伊蕾娜?oldid=21&diff=22">差异</a><a href="/wiki/加载失败">失败重试</a>
+        </nav>
+        <hr />
+        <nav>
+            <button id="settings">导航弹窗设置</button><button id="network">模拟断网</button
+            ><button id="mobile">窄屏预览</button>
+        </nav>
+        <p id="status" role="status"></p>
+    </main>
+    <script src="/vue.js"></script>
+    <script src="/codex.js"></script>
+    <script>
+        const require = name => ({ vue: Vue, '@wikimedia/codex': codex })[name];
+        const $ = fn => fn();
+        let online = true;
+        let failOnce = true;
+        const statusEl = document.querySelector('#status');
+        document.querySelector('#network').onclick = e => {
+            online = !online;
+            e.target.textContent = online ? '模拟断网' : '恢复联网';
+            if (online) window.dispatchEvent(new Event('online'));
+        };
+        if (window !== window.top) {
+            document.querySelector('#mobile').remove();
+        } else
+            document.querySelector('#mobile').onclick = () => {
+                const frame = document.createElement('iframe');
+                frame.src = '/';
+                document.querySelector('main').replaceWith(frame);
+            };
+        const config = {
+            wgUserName: '测试',
+            wgPageName: '导航弹窗',
+            wgDBname: 'demo',
+            wgUserLanguage: 'zh',
+            wgScript: '/w/index.php',
+            wgArticlePath: '/wiki/$1',
+        };
+        const options = JSON.parse(localStorage.getItem('mock-account') || '{}');
+        const getUrl = (title, query) =>
+            '/wiki/' + encodeURIComponent(title) + (query ? '?' + new URLSearchParams(query) : '');
+        const titleOf = name => ({
+            getPrefixedText: () => name,
+            getNamespaceId: () =>
+                name.startsWith('User:') ? 2 : name.startsWith('Category:') ? 14 : 0,
+            getMainText: () => name.split(':').pop(),
+            getTalkPage: () => titleOf('Talk:' + name),
+            getSubjectPage: () => titleOf(name),
+        });
+        const info = {
+            timestamp: '2026-08-12T13:30:00Z',
+            revid: 22,
+            parentid: 21,
+            user: '旅人',
+            comment: '更新人物资料',
+            slots: { main: { content: '[[魔女之旅]]' } },
+        };
+        const response = q => {
+            if (q.meta) return { query: { userinfo: { options } } };
+            if (q.action === 'parse')
+                return {
+                    parse: {
+                        text:
+                            q.oldid === 26
+                                ? '<p>预览已重新加载，可以继续浏览。</p>'
+                                : q.oldid === 23
+                                  ? '<p>喜欢整理角色条目、校对章节和补充插图出处。</p>'
+                                  : q.oldid === 24
+                                    ? '<p>收录在作品中登场的人物。</p>'
+                                    : q.oldid === 25
+                                      ? '<p>跟随魔女<a href="/wiki/伊蕾娜">伊蕾娜</a>，探索形形色色的国家。</p>'
+                                      : '<p>伊蕾娜是一名旅行中的魔女。她的故事收录在<a href="/wiki/魔女之旅">《魔女之旅》</a>中。</p><p>查看<a href="/wiki/User:旅人">编者</a>。</p>',
+                    },
+                };
+            if (q.action === 'compare')
+                return {
+                    compare: {
+                        body: '<tr><td class="diff-deletedline">她路过小镇。</td><td class="diff-addedline">她在小镇停留了三天。</td></tr>',
+                        fromtimestamp: info.timestamp,
+                        totimestamp: info.timestamp,
+                        totitle: '伊蕾娜',
+                        torevid: 22,
+                        fromrevid: 21,
+                    },
+                };
+            return {
+                query: {
+                    pages: [
+                        {
+                            title: q.titles || '伊蕾娜',
+                            length: 3241,
+                            revisions: q.rvlimit
+                                ? [
+                                      info,
+                                      {
+                                          ...info,
+                                          revid: 21,
+                                          parentid: 20,
+                                          timestamp: '2026-08-11T04:03:00Z',
+                                          comment: '补充参考资料',
+                                      },
+                                  ]
+                                : [
+                                      {
+                                          ...info,
+                                          revid: q.list?.includes('users')
+                                              ? 23
+                                              : q.list === 'categorymembers'
+                                                ? 24
+                                                : q.titles === '加载失败'
+                                                  ? 26
+                                                  : q.titles === '魔女之旅'
+                                                    ? 25
+                                                    : 22,
+                                      },
+                                  ],
+                        },
+                    ],
+                    usercontribs: q.list?.includes('usercontribs')
+                        ? [
+                              {
+                                  ...info,
+                                  title: '伊蕾娜',
+                                  timestamp: '2026-10-05T02:18:00Z',
+                                  revid: 88,
+                              },
+                          ]
+                        : [],
+                    users: q.list?.includes('users')
+                        ? [
+                              {
+                                  editcount: 1245,
+                                  groups: ['user', 'patroller'],
+                                  registration: '2024-05-08T10:11:12Z',
+                              },
+                          ]
+                        : [],
+                    categorymembers:
+                        q.list === 'categorymembers'
+                            ? [{ title: '伊蕾娜' }, { title: '沙耶' }, { title: '芙兰' }]
+                            : [],
+                },
+            };
+        };
+        const mw = {
+            config: { get: k => config[k] },
+            user: {
+                options: { get: k => options[k], set: (k, v) => (options[k] = v) },
+                isAnon: () => false,
+                getRights: async () => ['move', 'protect', 'delete'],
+            },
+            util: {
+                getUrl,
+                isIPAddress: () => false,
+                addPortletLink: () => document.querySelector('#settings'),
+            },
+            Title: { newFromText: titleOf },
+            notify: s => (statusEl.textContent = s),
+            hook: () => ({ fire: () => {} }),
+            Api: class {
+                get(q) {
+                    let cancel;
+                    const promise = new Promise((resolve, reject) => {
+                        const timer = setTimeout(
+                            () =>
+                                online && !(q.titles === '加载失败' && failOnce)
+                                    ? resolve(response(q))
+                                    : ((failOnce = false), reject(new Error('offline'))),
+                            90,
+                        );
+                        cancel = () => {
+                            clearTimeout(timer);
+                            reject(new Error('abort'));
+                        };
+                    });
+                    promise.abort = cancel;
+                    return promise;
+                }
+                async postWithToken(_, q) {
+                    if (!online) throw new Error('offline');
+                    if (q.optionname) {
+                        options[q.optionname] = q.optionvalue;
+                        localStorage.setItem('mock-account', JSON.stringify(options));
+                    }
+                }
+            },
+        };
+    </script>
+    <script src="/popups.js"></script>
+</html>

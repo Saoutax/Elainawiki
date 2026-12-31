@@ -1,6 +1,8 @@
 {
   "extends": "@saoutax/config/tsconfig",
   "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
     "target": "ES2017",
     "lib": ["ES2017", "DOM", "DOM.Iterable"],
     "types": ["jquery", "oojs-ui", "types-mediawiki"],
