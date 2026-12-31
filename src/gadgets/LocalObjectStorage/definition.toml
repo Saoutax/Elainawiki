@@ -1,4 +1,4 @@
 hidden = true
 
 [description]
-zh-cn = "LocalObjectStorage <small>结构化数据保存库。</small>"
+zh-cn = "{{Gadget|name=LocalObjectStorage|desc=结构化数据保存库。}}"

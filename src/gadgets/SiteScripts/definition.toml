@@ -2,4 +2,4 @@ hidden = true
 default = true
 
 [description]
-zh-cn = "全站JavaScript脚本"
+zh-cn = "{{Gadget|name=全站JavaScript脚本|default=1}}"

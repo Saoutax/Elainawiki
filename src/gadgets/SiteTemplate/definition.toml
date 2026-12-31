@@ -3,4 +3,4 @@ default = true
 type = "styles"
 
 [description]
-zh-cn = "全站模板样式"
+zh-cn = "{{Gadget|name=全站模板样式|default=1}}"

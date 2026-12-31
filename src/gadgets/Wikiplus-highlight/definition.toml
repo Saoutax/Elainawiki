@@ -1,4 +1,4 @@
 rights = ["edit"]
 
 [description]
-zh-cn = "Wikiplus代码高亮 <small>由{{moe|User:Bhsd|Bhsd}}开发。</small>"
+zh-cn = "{{Gadget|name=Wikiplus代码高亮|external=1|desc=由{{moe|User:Bhsd|Bhsd}}开发。}}"

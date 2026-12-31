@@ -4,4 +4,4 @@ package = true
 dependencies = ["vue", "@wikimedia/codex", "mediawiki.api", "ext.gadget.site-lib"]
 
 [description]
-zh-cn = "自定义回退摘要 <small>回退时使用自定义摘要</small>"
+zh-cn = "{{Gadget|name=自定义回退摘要|default=1|desc=回退时使用自定义摘要}}"

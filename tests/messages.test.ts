@@ -3,6 +3,15 @@ import { GadgetMessageSchema } from '../scripts/config/schemas';
 import { renderMessage } from '../scripts/gadgets/messages';
 
 describe('gadget messages', () => {
+    it('preserves Gadget documentation targets while converting labels and reminders', () => {
+        const result = renderMessage({
+            'zh-cn':
+                '{{Gadget|name=导航|doc=w:zh:WP:导航/工具|desc=编辑|remind=关闭[[页面|预览]]}}',
+        });
+        expect(result['zh-tw']).toBe(
+            '{{Gadget|name=導航|doc=w:zh:WP:导航/工具|desc=編輯|remind=關閉[[页面|預覽]]}}',
+        );
+    });
     it('converts visible text and preserves Wiki syntax and project terminology', () => {
         const source =
             '鼠标 [[页面#链接|编辑]] [[页面]] {{模板|参数=编辑}} [https://example.org/页面 编辑] <small title="编辑">编辑</small> <nowiki>编辑</nowiki> -{编辑}-';

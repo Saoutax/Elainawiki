@@ -1,4 +1,4 @@
 dependencies = ["mediawiki.api"]
 
 [description]
-zh-cn = "用户权限标识"
+zh-cn = "{{Gadget|name=用户权限标识}}"

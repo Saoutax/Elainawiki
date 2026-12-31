@@ -2,4 +2,4 @@ hidden = true
 dependencies = ["ext.gadget.LocalObjectStorage"]
 
 [description]
-zh-cn = "CachedCode <small>代码缓存</small>"
+zh-cn = "{{Gadget|name=CachedCode|desc=代码缓存}}"
