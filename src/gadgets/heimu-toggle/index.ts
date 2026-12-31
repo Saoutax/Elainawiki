@@ -8,7 +8,7 @@ $(() => {
     });
     const $body = $('body');
     const btn = insertToBottomRightCorner(wgULS('半隐黑幕', '半隱黑幕'))
-        .attr('id', 'heimu_toggle')
+        .attr({ id: 'heimu_toggle', 'aria-pressed': 'false' })
         .css({
             'user-select': 'none',
             order: '50',
@@ -20,6 +20,7 @@ $(() => {
                 : wgULS('隐藏黑幕', '隱藏黑幕'),
         );
         $body.toggleClass('heimu_toggle_on');
+        btn.attr('aria-pressed', String($body.hasClass('heimu_toggle_on')));
         $('.colormu').each((_, ele) => {
             const $thisColormu = $(ele);
             const bgColor = ele.dataset.backgroundColor ?? '';

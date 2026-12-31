@@ -5,7 +5,7 @@ interface LocalObjectStorageOptions {
 declare class LocalObjectStorage {
     constructor(prefix?: string, options?: LocalObjectStorageOptions);
     getItem(key: string): unknown;
-    setItem(key: string, value: unknown): void;
+    setItem(key: string, value: unknown, options?: LocalObjectStorageOptions): void;
     removeItem(key: string): void;
 }
 

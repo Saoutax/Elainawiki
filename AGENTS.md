@@ -26,8 +26,9 @@ src/
   gadgets/
     Gadgets-definition-list.yaml  # MediaWiki:Gadgets-definition 的区块与启用顺序
     {GadgetName}/
-      definition.yaml             # 小工具元数据（enable, files, dependencies, rights 等）
-      Gadget-*.{js,ts,css}        # 小工具入口文件（可拆分本地模块导入）
+      definition.toml             # 小工具元数据（enable, files, dependencies, rights 等）
+      index.{js,ts,css}           # 常规入口（可拆分本地模块导入）
+      Gadget-*.{js,ts,css,json}    # 显式 files 配置的特殊入口
   global/                 # 全站脚本/样式（Common.css, Citizen.css, Group-*.css/ts）
   types/                  # 全局类型声明
 dist/                     # 构建产物（git 忽略）
@@ -35,7 +36,7 @@ dist/                     # 构建产物（git 忽略）
 
 ## 关键约定
 
-- **小工具校验与删除**：`enable: true` 的小工具必须为 `definition.yaml` 中声明的每个 `files` 提供对应源文件（`.js` 可对应 `.ts`）。`enable: false` 或被移除的小工具在部署时会自动从 Wiki 删除。
+- **小工具校验与删除**：`definition.toml` 默认启用小工具；省略 `files` 时从 `index.ts`、`index.js`（脚本二选一）和 `index.css` 推导实际存在的入口。显式配置 `files` 时，每个文件必须有对应源文件（`.js` 可对应 `.ts`）。`enable = false` 或被移除的小工具在允许删除的部署中会自动从 Wiki 删除。
 - **打包约束**：JS/TS 编译目标为 `es2017`（`cjs` 单文件，禁止 code splitting，MediaWiki ResourceLoader 仅加载声明文件）。构建产物自动添加警告头并包裹 `/* <nowiki> */`。
 - **代码风格**（由 `oxlint` / `oxfmt` 强制检查）：
     - 使用函数表达式（`const fn = () => ...`），不用 `function` 声明。
@@ -45,7 +46,7 @@ dist/                     # 构建产物（git 忽略）
 
 ## 变更验证
 
-修改代码或配置后，提交前运行完整的本地检查。命令会写回格式化结果，随后执行 typecheck、lint、test、validate、build 和工作区及暂存区的 Git 空白检查。部署预检按需单独运行。
+修改代码或配置后，提交前运行完整的本地检查。命令会写回格式化结果，随后执行 typecheck、lint、test、validate、build。部署预检按需单独运行。
 
 ```bash
 pnpm run check

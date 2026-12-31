@@ -74,6 +74,9 @@ describe('wiki/diff', () => {
             expect(fragment).toContain('炭之魔女');
             expect(fragment).not.toMatch(/<!doctype|<main|<script/i);
             expect(loaded.pages).toEqual(built.pages);
+            const siteStyle = built.pages['MediaWiki:Gadget-SiteStyles.css'];
+            expect(siteStyle).toContain('https://fonts.googleapis.com/css2?family=Noto+Serif+SC');
+            expect(siteStyle).not.toContain('family=Cinzel');
             expect(loaded.contentModelsByTitle).toEqual({ 'Html:Mainpage': 'html' });
             expect(loaded.contentModelsByTitle).toEqual(built.contentModelsByTitle);
 

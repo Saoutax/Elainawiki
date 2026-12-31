@@ -1,4 +1,5 @@
-import { prepareVariantSave } from './variant-save.js';
+import { getVariantBasePage, prepareVariantSave } from './variant-save.js';
+import { escapeWikitext, REGEXP, restoreWikitext } from './wikitext.js';
 
 declare global {
     interface Window {
@@ -66,13 +67,12 @@ const extractParsedStar = (result: unknown, key: 'wikitext' | 'text'): string =>
 // WARNING: This script would break if source wikitext contains <pre> tags, won't fix.
 $(() =>
     (async () => {
-        const { wgPageName, wgUserName, wgArticleId } = mw.config.get([
+        const { wgPageName, wgUserName, wgRevisionId } = mw.config.get([
             'wgPageName',
             'wgUserName',
-            'wgArticleId',
+            'wgRevisionId',
         ]);
 
-        const basepage = wgPageName.replace(/\/.*?$/, '');
         const api = new mw.Api();
 
         const lrAivc: AivcConfig = {
@@ -93,16 +93,23 @@ $(() =>
             ...window.lr_aivc,
         };
 
+        const basepage = getVariantBasePage(wgPageName, [
+            ...lrAivc.main,
+            ...Object.keys(lrAivc.dependent),
+        ]);
+
         let prepopContent = '';
+        let sourceRevision: number | undefined;
         if (lrAivc.autoPopulate) {
             try {
                 const result: unknown = await api.get({
                     action: 'parse',
                     assertuser: wgUserName ?? undefined,
-                    pageid: wgArticleId,
+                    oldid: wgRevisionId,
                     prop: 'wikitext',
                 });
                 prepopContent = extractParsedStar(result, 'wikitext');
+                sourceRevision = wgRevisionId;
             } catch {
                 /* silent */
             }
@@ -110,139 +117,6 @@ $(() =>
 
         const variantPage = (variant: string): string =>
             variant === '(main)' ? basepage : `${basepage}/${variant}`;
-
-        const REGEXP = {
-            lcMarker: /-{([\s\S]*?)}-/g,
-            lcMarkerEsc: /-\\{([\s\S]*?)}\\-/g,
-            nowiki: /<nowiki>([\s\S]*?)<\/nowiki>/g,
-            link: /\[\[([\s\S]*?)(?:#([\s\S]*?))?(\|[\s\S]*?)?\]\]/g,
-            extLink: /([^[])\[([^[]+?)( [\s\S]+?)?\]([^\]])/g,
-            template: /\{\{([\s\S]*?)\}\}/g,
-            htmlEntity: /&([a-zA-Z0-9#]+);/g,
-            noOCC: /<!--noOCC-->([\s\S]*?)<!--\/noOCC-->/gi,
-        };
-
-        const escapeWikitext = (original: string): { replaced: string; mappings: string[] } => {
-            const nowikis: string[] = [];
-            const mappings: string[] = [];
-            const push = (val: string): number => mappings.push(val) - 1;
-
-            let t = original;
-
-            // Preserve LC markers (including those within nowiki)
-            t = t.replace(REGEXP.lcMarker, (_, c: string) => `-\\{${c}}\\-`);
-
-            // Strip nowiki temporarily
-            t = t.replace(
-                REGEXP.nowiki,
-                (_, c: string) => `<nowiki>${nowikis.push(c) - 1}</nowiki>`,
-            );
-
-            // Replace link targets / anchors with IDs
-            t = t.replace(
-                REGEXP.link,
-                (match, target: string, anchor: string | undefined, text: string | undefined) =>
-                    anchor || text
-                        ? `[[${text ? push(target) : target}${anchor ? `#${push(anchor)}` : ''}${text ?? ''}]]`
-                        : match,
-            );
-
-            // Replace external link targets with IDs
-            t = t.replace(
-                REGEXP.extLink,
-                (_, before: string, target: string, text: string | undefined, after: string) =>
-                    `${before}[${push(target)}${text ?? ''}]${after}`,
-            );
-
-            // Replace template names and named-parameter keys with IDs
-            t = t.replace(REGEXP.template, (_, params: string) => {
-                const [name = '', ...parts] = params.split('|');
-                push(name);
-                const restored = parts.reduce(
-                    (acc, param) => {
-                        const eqIdx = param.indexOf('=');
-                        return eqIdx === -1
-                            ? `${acc}|${param}`
-                            : `${acc}|${push(param.slice(0, eqIdx))}=${param.slice(eqIdx + 1)}`;
-                    },
-                    `{{${mappings.length - 1}`,
-                );
-                return `${restored}}}`;
-            });
-
-            // Replace LC markers with IDs
-            t = t.replace(
-                REGEXP.lcMarkerEsc,
-                (_, c: string | undefined) => `-\\{${push(c ?? '')}}\\-`,
-            );
-
-            // Replace HTML entities with IDs
-            t = t.replace(REGEXP.htmlEntity, (_, e: string) => `&${push(e)};`);
-
-            // Restore nowiki
-            t = t.replace(
-                REGEXP.nowiki,
-                (_, i: string) => `<nowiki><nowiki>${nowikis[Number(i)] ?? ''}</nowiki></nowiki>`,
-            );
-
-            return { replaced: t, mappings };
-        };
-
-        const restoreWikitext = (original: string, mappings: string[]): string => {
-            const nowikis: string[] = [];
-            let t = original;
-
-            // Strip nowiki temporarily
-            t = t.replace(
-                REGEXP.nowiki,
-                (_, c: string) => `<nowiki>${nowikis.push(c) - 1}</nowiki>`,
-            );
-
-            // Restore HTML entities
-            t = t.replace(REGEXP.htmlEntity, (_, i: string) => `&${mappings[Number(i)] ?? i};`);
-
-            // Restore template names and named-parameter keys
-            t = t.replace(REGEXP.template, (_, params: string) => {
-                const [nameIdx = '', ...parts] = params.split('|');
-                const restored = parts.reduce(
-                    (acc, param) => {
-                        const eqIdx = param.indexOf('=');
-                        return eqIdx === -1
-                            ? `${acc}|${param}`
-                            : `${acc}|${mappings[Number(param.slice(0, eqIdx))] ?? ''}=${param.slice(eqIdx + 1)}`;
-                    },
-                    `{{${mappings[Number(nameIdx)] ?? ''}`,
-                );
-                return `${restored}}}`;
-            });
-
-            // Restore external link targets
-            t = t.replace(
-                REGEXP.extLink,
-                (_, before: string, target: string, text: string | undefined, after: string) =>
-                    `${before}[${mappings[Number(target)] ?? target}${text ?? ''}]${after}`,
-            );
-
-            // Restore link targets
-            t = t.replace(
-                REGEXP.link,
-                (match, target: string, anchor: string | undefined, text: string | undefined) =>
-                    anchor || text
-                        ? `[[${text ? (mappings[Number(target)] ?? target) : target}${anchor && mappings[Number(anchor)] ? `#${mappings[Number(anchor)]}` : ''}${text ?? ''}]]`
-                        : match,
-            );
-
-            // Restore nowiki
-            t = t.replace(
-                REGEXP.nowiki,
-                (_, i: string) => `<nowiki>${nowikis[Number(i)] ?? ''}</nowiki>`,
-            );
-
-            // Restore LC markers
-            t = t.replace(REGEXP.lcMarkerEsc, (_, i: string) => `-{${mappings[Number(i)] ?? i}}-`);
-
-            return t;
-        };
 
         class AIVCWindow extends OO.ui.ProcessDialog {
             static override static = {
@@ -411,9 +285,23 @@ $(() =>
                                 targets,
                                 wgUserName ?? undefined,
                                 this.config.watchlist,
+                                sourceRevision === undefined
+                                    ? undefined
+                                    : { title: wgPageName, revision: sourceRevision },
                             );
                         } catch (error) {
                             console.error('[VariantConverter] Cannot read target revisions', error);
+                            if (
+                                error instanceof Error &&
+                                error.message === 'Source revision has changed'
+                            ) {
+                                throw new OO.ui.Error(
+                                    wgULS(
+                                        '原始页面已更新，请刷新页面后重试。',
+                                        '原始頁面已更新，請重新整理頁面後重試。',
+                                    ),
+                                );
+                            }
                             throw new OO.ui.Error(
                                 wgULS(
                                     '无法读取目标页面版本，未生成预览。',
@@ -432,6 +320,9 @@ $(() =>
                     submit: async () => {
                         if (!this.savePreview) {
                             throw new OO.ui.Error(wgULS('请先生成预览。', '請先產生預覽。'));
+                        }
+                        for (const input of Object.values(this.textInputs)) {
+                            input.setReadOnly(true);
                         }
                         const failures = await this.savePreview(source =>
                             this.textInputs[source]?.getValue(),
@@ -562,7 +453,18 @@ $(() =>
                     );
                 }
 
-                const { replaced, mappings } = escapeWikitext(original);
+                let escaped: ReturnType<typeof escapeWikitext>;
+                try {
+                    escaped = escapeWikitext(original);
+                } catch {
+                    throw new OO.ui.Error(
+                        wgULS(
+                            '暂不支持自动转换动态模板名、动态参数名或三花括号参数，请手动转换。',
+                            '暫不支援自動轉換動態模板名、動態參數名或三花括號參數，請手動轉換。',
+                        ),
+                    );
+                }
+                const { replaced, mappings } = escaped;
 
                 await Promise.all(
                     this.config.main

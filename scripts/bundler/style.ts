@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import tailwindcss from '@tailwindcss/postcss';
-import { bundleAsync } from 'lightningcss';
-import postcss from 'postcss';
+import { bundleAsync, transform } from 'lightningcss';
+import postcss, { parse } from 'postcss';
 
 export interface StyleBundleOutput {
     code: Uint8Array;
@@ -12,6 +12,26 @@ export interface StyleBundleOutput {
  * Bundle CSS `@import`s and minify a stylesheet entry using LightningCSS.
  */
 export const bundleStyle = async (entryFile: string): Promise<StyleBundleOutput> => {
+    const source = await readFile(entryFile, 'utf8');
+    // Remote CSS imports must remain browser-side rather than be resolved as local files.
+    const imports = parse(source).nodes.filter(
+        node => node.type === 'atrule' && node.name === 'import',
+    );
+    if (
+        imports.length > 0 &&
+        imports.every(
+            node =>
+                node.type === 'atrule' && /^(?:url\(\s*)?['"]?(?:https?:)?\/\//i.test(node.params),
+        )
+    ) {
+        const { code } = transform({
+            filename: entryFile,
+            code: Buffer.from(source),
+            minify: true,
+            sourceMap: false,
+        });
+        return { code, importedFiles: [entryFile] };
+    }
     const importedFiles: Set<string> = new Set();
 
     const { code } = await bundleAsync({

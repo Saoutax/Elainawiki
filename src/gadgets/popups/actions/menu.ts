@@ -40,6 +40,21 @@ export const actions = (
         });
     const local = (label: string, run: () => void | Promise<void>, shortcut = '') =>
         items.push({ label, run, shortcut, group, newTab: false });
+    const popupActions = () => {
+        if (p.setupMenu) {
+            group = '弹窗';
+            local('切换本页预览', toggle);
+            local('清空预览缓存', () => {
+                cache.clear();
+                mw.notify('缓存已清空');
+            });
+            local('本页禁用', disable);
+        }
+    };
+    if (t.unresolvedRevision && !view?.revision) {
+        popupActions();
+        return items;
+    }
     const page = (params: Record<string, string> = {}) => mw.util.getUrl(title, params);
     const special = (name: string, target = title) => mw.util.getUrl(`Special:${name}/${target}`);
 
@@ -254,14 +269,6 @@ export const actions = (
     if (t.user && admin('deletedhistory')) {
         add('已删除贡献', special('DeletedContributions', t.user), '', 'admin');
     }
-    if (p.setupMenu) {
-        group = '弹窗';
-        local('切换本页预览', toggle);
-        local('清空预览缓存', () => {
-            cache.clear();
-            mw.notify('缓存已清空');
-        });
-        local('本页禁用', disable);
-    }
+    popupActions();
     return items;
 };

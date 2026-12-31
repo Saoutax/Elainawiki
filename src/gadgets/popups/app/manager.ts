@@ -240,6 +240,10 @@ const open = (anchor: HTMLAnchorElement, target: Target, parent: number, keyboar
     }
     schedule();
 };
+let modifierEvent: KeyboardEvent | PointerEvent | undefined;
+const rememberModifier = (event: KeyboardEvent | PointerEvent) => {
+    modifierEvent = event;
+};
 const enter = (event: PointerEvent | FocusEvent) => {
     if (disabled || dialog.value || !(event.target instanceof Element)) {
         return;
@@ -286,9 +290,10 @@ const enter = (event: PointerEvent | FocusEvent) => {
         return;
     }
     if (
-        'getModifierState' in event &&
         prefs.modifier !== 'none' &&
-        event.getModifierState(prefs.modifier) !== (prefs.modifierAction === 'enable')
+        (('getModifierState' in event ? event : modifierEvent)?.getModifierState(prefs.modifier) ??
+            false) !==
+            (prefs.modifierAction === 'enable')
     ) {
         return;
     }
@@ -389,8 +394,14 @@ export const listen = (): void => {
     document.addEventListener('pointerout', exit);
     document.addEventListener('focusin', enter);
     document.addEventListener('focusout', exit);
+    document.addEventListener('keydown', rememberModifier, true);
+    document.addEventListener('keyup', rememberModifier, true);
     document.addEventListener('keydown', keydown);
+    window.addEventListener('blur', () => {
+        modifierEvent = undefined;
+    });
     document.addEventListener('pointerdown', e => {
+        rememberModifier(e);
         for (const p of panels) {
             if (p.id !== locate(e.target)) {
                 p.menu = false;

@@ -17,7 +17,13 @@
             return;
         }
         const id = targets.get(e.key);
-        const target = id ? document.getElementById(id) : null;
+        const sandboxPreview =
+            e.key === 'V' && wgCodeEditorCurrentLanguage === 'lua'
+                ? document.querySelector<HTMLInputElement>(
+                      '#wpTemplateSandboxPreview input:enabled, input#wpTemplateSandboxPreview:enabled',
+                  )
+                : null;
+        const target = sandboxPreview ?? (id ? document.getElementById(id) : null);
         if (!target?.matches(':enabled')) {
             return;
         }
@@ -26,10 +32,6 @@
         if (e.key === 'S') {
             document
                 .querySelector<HTMLInputElement>('input#wpMinoredit:enabled:not(:checked)')
-                ?.click();
-        } else if (e.key === 'V' && wgCodeEditorCurrentLanguage === 'lua') {
-            document
-                .querySelector<HTMLInputElement>('#wpTemplateSandboxPreview input:enabled')
                 ?.click();
         }
         target.click();

@@ -54,7 +54,7 @@ it('does not delete modified pages or pages changed after preflight', async () =
 });
 
 const mocks = vi.hoisted(() => ({
-    read: vi.fn<() => Promise<unknown>>(),
+    read: vi.fn<(title: string, options: { redirects: boolean }) => Promise<unknown>>(),
     deletePage: vi.fn<() => void>(),
     request: vi.fn<() => Promise<unknown>>(),
 }));
@@ -138,5 +138,53 @@ describe('guarded deployment edits', () => {
         expect(mocks.request).toHaveBeenCalledWith(
             expect.objectContaining({ baserevid: 42, nocreate: true }),
         );
+    });
+});
+
+describe('exact title and content model verification', () => {
+    it('never follows redirects when saving or deleting a managed page', async () => {
+        const client = await getClient();
+        const title = 'MediaWiki:Gadget-A.js';
+        const oldContent = 'old deployed text';
+        mocks.read.mockImplementation(async (_title, options) =>
+            revision(!options.redirects ? '#REDIRECT [[MediaWiki:Gadget-B.js]]' : oldContent, 7),
+        );
+        mocks.deletePage.mockClear();
+        const saved = await client.savePages([
+            {
+                title,
+                content: 'new text',
+                action: 'update',
+                summary: 'test',
+                previousHash: sha256(oldContent),
+            },
+        ]);
+        const deleted = await client.deletePages([
+            { title, expectedHash: sha256(oldContent), summary: 'test' },
+        ]);
+        expect(saved.failures).toHaveLength(1);
+        expect(deleted.failures).toHaveLength(1);
+        expect(mocks.request).not.toHaveBeenCalled();
+        expect(mocks.deletePage).not.toHaveBeenCalled();
+    });
+
+    it('refuses to adopt an existing page with the wrong HTML content model', async () => {
+        const client = await getClient();
+        const task = {
+            title: 'Html:Mainpage',
+            content: '<p>hello</p>',
+            action: 'create' as const,
+            summary: 'test',
+            contentModel: 'html' as const,
+        };
+        mocks.read.mockResolvedValueOnce({
+            revisions: [{ content: task.content, revid: 7, contentmodel: 'wikitext' }],
+        });
+        expect((await client.savePages([task])).failures[0]).toContain('unexpected content model');
+        mocks.read.mockResolvedValueOnce({
+            revisions: [{ content: task.content, revid: 7, contentmodel: 'html' }],
+        });
+        expect((await client.savePages([task])).succeeded).toEqual([task.title]);
+        expect(mocks.request).not.toHaveBeenCalled();
     });
 });

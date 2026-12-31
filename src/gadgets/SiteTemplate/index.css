@@ -42,33 +42,33 @@ span.heimu a.mw-redirect {
     text-shadow: none;
 }
 
-span.heimu:hover,
+span.heimu:is(:hover, :focus-within),
 span.heimu:active {
     color: var(--heimu-text-color);
 }
 
-span.heimu:hover a,
-a:hover span.heimu {
+span.heimu:is(:hover, :focus-within) a,
+a:is(:hover, :focus-visible) span.heimu {
     color: var(--heimu-link-color);
 }
 
-span.heimu:hover a:visited,
-a:visited:hover span.heimu {
+span.heimu:is(:hover, :focus-within) a:visited,
+a:visited:is(:hover, :focus-visible) span.heimu {
     color: var(--heimu-visited-link-color);
 }
 
-span.heimu:hover a.new,
-a.new:hover span.heimu {
+span.heimu:is(:hover, :focus-within) a.new,
+a.new:is(:hover, :focus-visible) span.heimu {
     color: var(--heimu-new-link-color);
 }
 
-span.heimu a.new:hover:visited,
-a.new:hover:visited span.heimu {
+span.heimu a.new:is(:hover, :focus-visible):visited,
+a.new:is(:hover, :focus-visible):visited span.heimu {
     color: var(--heimu-new-visited-link-color);
 }
 
-span.heimu:hover a.extiw:visited,
-a.extiw:visited:hover span.heimu {
+span.heimu:is(:hover, :focus-within) a.extiw:visited,
+a.extiw:visited:is(:hover, :focus-visible) span.heimu {
     color: var(--heimu-extiw-visited-link-color);
 }
 

@@ -24,7 +24,7 @@ const renderDocument = (
                     <script key={src} src={src} defer />
                 ))}
             </head>
-            <body className="action-view dev-shell">{content}</body>
+            <body className="skin-citizen action-view dev-shell">{content}</body>
         </html>,
     );
     return `<!doctype html>${markup}`;
@@ -101,7 +101,14 @@ export const renderPreview = (
         revision,
         <>
             <PreviewToolbar title={title} />
-            <main id="mw-content-text" dangerouslySetInnerHTML={{ __html: markup }} />
+            <main className="mw-body-content">
+                <div id="mw-content-text">
+                    <div
+                        className="mw-parser-output"
+                        dangerouslySetInnerHTML={{ __html: markup }}
+                    />
+                </div>
+            </main>
         </>,
         stylesheets,
         scripts,

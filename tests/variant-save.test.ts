@@ -82,3 +82,42 @@ describe('variant preview save', () => {
         expect(api.postWithToken).not.toHaveBeenCalled();
     });
 });
+
+describe('variant revision and retry consistency', () => {
+    it('does not overwrite a changed source revision', async () => {
+        const api = {
+            get: vi
+                .fn<SaveApi['get']>()
+                .mockResolvedValue({ query: { pages: [{ lastrevid: 43 }] } }),
+            postWithToken: vi.fn<SaveApi['postWithToken']>(),
+        };
+        await expect(
+            prepareVariantSave(api, targets, 'Editor', 'nochange', {
+                title: targets[0]!.title,
+                revision: 42,
+            }),
+        ).rejects.toThrow('Source revision has changed');
+        expect(api.postWithToken).not.toHaveBeenCalled();
+    });
+
+    it('keeps the initial source text for dependent retries', async () => {
+        const api = {
+            get: vi
+                .fn<SaveApi['get']>()
+                .mockResolvedValue({ query: { pages: [{ lastrevid: 42 }] } }),
+            postWithToken: vi
+                .fn<SaveApi['postWithToken']>()
+                .mockResolvedValueOnce({ edit: { result: 'Success' } })
+                .mockRejectedValueOnce('network')
+                .mockResolvedValueOnce({ edit: { result: 'Success' } }),
+        };
+        const save = await prepareVariantSave(api, targets, 'Editor', 'nochange');
+        expect(await save(() => 'first')).toHaveLength(1);
+        expect(await save(() => 'second')).toEqual([]);
+        expect(api.postWithToken.mock.calls.map(([, params]) => params.text)).toEqual([
+            'first',
+            'first',
+            'first',
+        ]);
+    });
+});

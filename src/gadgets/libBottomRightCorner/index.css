@@ -14,8 +14,12 @@ body.overlay-scrollbars.skin-vector-2022 #bottomRightCorner {
     right: 20px;
 }
 
-#bottomRightCorner > div {
+#bottomRightCorner > div,
+#bottomRightCorner > button {
     width: 20px;
+    border: 0;
+    cursor: pointer;
+    overflow-wrap: anywhere;
     order: 0;
     font-size: 12px;
     text-align: center;

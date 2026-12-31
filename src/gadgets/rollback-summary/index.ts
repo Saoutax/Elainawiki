@@ -1,4 +1,6 @@
 // <pre>
+import { getRollbackOptions } from './options.js';
+
 const noop = (): undefined => undefined;
 
 const loop = (_: unknown, ele: HTMLElement): void => {
@@ -114,7 +116,7 @@ $(() => {
                 'text-decoration': 'none',
             });
             mw.config.set('wgRollbacking', true);
-            const summary = rollbackSummary ? `${rollbackSummary} // Rollback` : '// Rollback';
+            const { summary, markbot } = getRollbackOptions(url, rollbackSummary);
             if (url.searchParams.has('from')) {
                 try {
                     await api.post({
@@ -123,6 +125,7 @@ $(() => {
                         title: getPageTitle(url) ?? undefined,
                         user: url.searchParams.get('from') ?? undefined,
                         summary,
+                        markbot,
                         token: url.searchParams.get('token') ?? undefined,
                         format: 'json',
                     });
