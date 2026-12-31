@@ -3,11 +3,53 @@ declare global {
         LocalObjectStorage: typeof LocalObjectStorage;
     }
 }
-interface Moment {
-    add(amount: number, unit: string): this;
-    valueOf(): number;
-}
-declare const moment: () => Moment;
+const roundCalendarAmount = (value: number) => Math.sign(value) * Math.round(Math.abs(value));
+
+// Preserve local calendar days and months while using elapsed time for sub-day units.
+const calculateExpiry = ([amount, unit]: [number, string]): number => {
+    const now = new Date();
+    const aliases: Record<string, string> = {
+        ms: 'millisecond',
+        s: 'second',
+        m: 'minute',
+        h: 'hour',
+        d: 'day',
+        w: 'week',
+        M: 'month',
+        Q: 'quarter',
+        y: 'year',
+    };
+    const normalized = aliases[unit] ?? unit.toLowerCase().replace(/s$/, '');
+    switch (normalized) {
+        case 'millisecond':
+            return new Date(now.getTime() + amount).getTime();
+        case 'second':
+            return new Date(now.getTime() + amount * 1000).getTime();
+        case 'minute':
+            return new Date(now.getTime() + amount * 60000).getTime();
+        case 'hour':
+            return new Date(now.getTime() + amount * 3600000).getTime();
+        case 'day':
+        case 'week':
+            now.setDate(
+                now.getDate() + roundCalendarAmount(amount * (normalized === 'week' ? 7 : 1)),
+            );
+            break;
+        case 'month':
+        case 'quarter':
+        case 'year': {
+            const day = now.getDate();
+            const months = roundCalendarAmount(
+                amount * (normalized === 'year' ? 12 : normalized === 'quarter' ? 3 : 1),
+            );
+            const month = now.getMonth() + months;
+            const lastDay = new Date(now.getFullYear(), month + 1, 0).getDate();
+            now.setMonth(month, Math.min(day, lastDay));
+            break;
+        }
+    }
+    return now.getTime();
+};
 interface Transformer {
     type: string;
     match: (value: unknown) => boolean;
@@ -140,9 +182,7 @@ class LocalObjectStorage {
         if (!duration) {
             return '';
         }
-        return `${LocalObjectStorage.#EXPIRES_PREFIX}${moment()
-            .add(duration[0], duration[1])
-            .valueOf()}|`;
+        return `${LocalObjectStorage.#EXPIRES_PREFIX}${calculateExpiry(duration)}|`;
     };
     readonly #getAllKeys = (): string[] =>
         Object.keys(localStorage).filter(key => key.startsWith(this.#keyPrefix));
@@ -166,7 +206,7 @@ class LocalObjectStorage {
                         separatorIndex,
                     );
                     const maxExpiresAt = this.#expires
-                        ? moment().add(this.#expires[0], this.#expires[1]).valueOf()
+                        ? calculateExpiry(this.#expires)
                         : Number.MAX_SAFE_INTEGER;
                     if (Date.now() >= expiresAt) {
                         console.info(
