@@ -103,6 +103,14 @@
             wgArticlePath: '/wiki/$1',
         };
         const options = JSON.parse(localStorage.getItem('mock-account') || '{}');
+        const loadedMessages = new Map();
+        const remoteMessages = {
+            'group-patroller-member': '巡查员',
+            'group-sysop-member': '管理员',
+            'group-user-member': '注册用户',
+            'gender-male': '男',
+            'gender-female': '女',
+        };
         const getUrl = (title, query) =>
             '/wiki/' + encodeURIComponent(title) + (query ? '?' + new URLSearchParams(query) : '');
         const titleOf = name => ({
@@ -121,23 +129,43 @@
             comment: '更新人物资料',
             slots: { main: { content: '[[魔女之旅]]' } },
         };
+        const sampleCover =
+            'data:image/svg+xml;charset=utf-8,' +
+            encodeURIComponent(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#e8eeff"/><stop offset="100%" stop-color="#c9d7ff"/></linearGradient></defs><rect width="240" height="320" fill="url(#g)"/><circle cx="120" cy="116" r="46" fill="#fff" fill-opacity="0.85"/><path d="M52 250c12-46 42-68 68-68s56 22 68 68" fill="#fff" fill-opacity="0.85"/><text x="120" y="294" text-anchor="middle" font-family="system-ui,sans-serif" font-size="18" fill="#3056a9">Elaina</text></svg>',
+            );
         const response = q => {
             if (q.meta) return { query: { userinfo: { options } } };
-            if (q.action === 'parse')
+            if (q.prop === 'imageinfo') {
+                return {
+                    query: {
+                        pages: [
+                            {
+                                title: q.titles || 'File:Elaina.svg',
+                                imageinfo: [{ url: sampleCover, thumburl: sampleCover }],
+                            },
+                        ],
+                    },
+                };
+            }
+            if (q.action === 'parse') {
+                const key = q.page || q.oldid;
                 return {
                     parse: {
+                        images: key === '伊蕾娜' || key === 22 ? ['Elaina.svg'] : [],
                         text:
-                            q.oldid === 26
+                            key === '加载失败' || key === 26
                                 ? '<p>预览已重新加载，可以继续浏览。</p>'
-                                : q.oldid === 23
+                                : key === 'User:旅人' || key === 23
                                   ? '<p>喜欢整理角色条目、校对章节和补充插图出处。</p>'
-                                  : q.oldid === 24
+                                  : key === 'Category:人物' || key === 24
                                     ? '<p>收录在作品中登场的人物。</p>'
-                                    : q.oldid === 25
+                                    : key === '魔女之旅' || key === 25
                                       ? '<p>跟随魔女<a href="/wiki/伊蕾娜">伊蕾娜</a>，探索形形色色的国家。</p>'
                                       : '<p>伊蕾娜是一名旅行中的魔女。她的故事收录在<a href="/wiki/魔女之旅">《魔女之旅》</a>中。</p><p>查看<a href="/wiki/User:旅人">编者</a>。</p>',
                     },
                 };
+            }
             if (q.action === 'compare')
                 return {
                     compare: {
@@ -213,7 +241,7 @@
             user: {
                 options: { get: k => options[k], set: (k, v) => (options[k] = v) },
                 isAnon: () => false,
-                getRights: async () => ['move', 'protect', 'delete'],
+                getRights: async () => ['move', 'protect', 'delete', 'block'],
             },
             util: {
                 getUrl,
@@ -221,9 +249,22 @@
                 addPortletLink: () => document.querySelector('#settings'),
             },
             Title: { newFromText: titleOf },
+            messages: {
+                exists: k => loadedMessages.has(k),
+                get: k => loadedMessages.get(k) ?? null,
+            },
+            message: k => ({ text: () => loadedMessages.get(k) ?? `⧼${k}⧽` }),
             notify: s => (statusEl.textContent = s),
             hook: () => ({ fire: () => {} }),
             Api: class {
+                async loadMessagesIfMissing(keys) {
+                    if (!online) throw new Error('offline');
+                    for (const k of keys) {
+                        if (Object.prototype.hasOwnProperty.call(remoteMessages, k)) {
+                            loadedMessages.set(k, remoteMessages[k]);
+                        }
+                    }
+                }
                 get(q) {
                     let cancel;
                     const promise = new Promise((resolve, reject) => {

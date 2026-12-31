@@ -8,7 +8,7 @@ export interface Row {
     parts: Part[];
     change?: 'added' | 'removed' | 'context';
 }
-export const excerpt = (root: Element, p: Preferences, hash: string): Row[] => {
+export const excerpt = (root: Element | DocumentFragment, p: Preferences, hash: string): Row[] => {
     const rows: Row[] = [];
     let remaining = p.maxPreviewCharacters;
     let sentences = p.maxPreviewSentences;
@@ -23,10 +23,18 @@ export const excerpt = (root: Element, p: Preferences, hash: string): Row[] => {
         if (heading && !(heading.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) {
             continue;
         }
-        if (el.matches('h2,h3,h4') && p.previewCutHeadings && rows.length) {
+        if (
+            el instanceof Element &&
+            el.matches('h2,h3,h4') &&
+            p.previewCutHeadings &&
+            rows.length
+        ) {
             break;
         }
-        if (!el.textContent?.trim() || el.parentElement?.closest('li,blockquote')) {
+        if (
+            !el.textContent?.trim() ||
+            (el instanceof Element && el.parentElement?.closest('li,blockquote'))
+        ) {
             continue;
         }
         const parts: Part[] = [];

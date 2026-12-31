@@ -80,9 +80,6 @@
 .ep-actions .cdx-button:hover .cdx-icon {
     color: inherit;
 }
-.ep-actions .cdx-button[aria-label='封禁'] {
-    color: var(--color-destructive, #bf3c2c);
-}
 .ep-classic .ep-items .cdx-button {
     height: auto;
     min-width: 0;
@@ -210,8 +207,38 @@
     height: auto;
     border-radius: 4px;
 }
-.ep-body footer,
-.ep-status {
+.ep-main {
+    min-width: 0;
+}
+.ep-layout-side {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+.ep-layout-side > .ep-main {
+    flex: 1 1 0;
+}
+.ep-side-thumb {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    align-self: stretch;
+    width: var(--ep-side-width, 200px);
+    max-width: 48%;
+    box-sizing: border-box;
+    padding-inline-start: 12px;
+    border-inline-start: 1px solid var(--ep-line);
+}
+.ep-side-thumb img {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    max-height: min(50vh, 300px);
+    border-radius: 6px;
+}
+.ep-body footer {
     clear: both;
     border-top: 1px solid var(--ep-line);
     padding-top: 8px;
@@ -219,9 +246,33 @@
     color: var(--ep-muted);
     font-size: 12px;
 }
+.ep-dialog-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    width: 100%;
+}
+.ep-footer-start,
+.ep-footer-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.ep-footer-actions {
+    margin-inline-start: auto;
+}
+.ep-reset-prompt,
+.ep-footer-note {
+    font-size: 13px;
+    color: var(--ep-muted);
+}
 .ep-settings.cdx-dialog {
     width: min(820px, 96vw);
     max-width: 96vw;
+    background-color: var(--ep-bg);
 }
 .ep-grid {
     display: grid;
@@ -231,6 +282,10 @@
 .ep-grid aside {
     border-inline-end: 1px solid var(--ep-line);
     padding-inline-end: 14px;
+}
+.ep-grid aside .ep-search {
+    display: block;
+    width: 100%;
 }
 .ep-grid aside .cdx-text-input {
     margin-bottom: 12px;
@@ -258,8 +313,57 @@
     padding: 11px 0;
     border-bottom: 1px solid var(--ep-line);
 }
+.ep-field--stacked {
+    display: block;
+}
+.ep-field--disabled > .ep-field-meta,
+.ep-field--disabled .ep-fieldset > legend {
+    opacity: 0.65;
+}
+.ep-field-meta {
+    flex: 1;
+    min-width: 0;
+}
 .ep-field label {
+    display: block;
     line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+.ep-hint {
+    margin: 2px 0 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--ep-muted);
+    overflow-wrap: anywhere;
+}
+.ep-fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+.ep-fieldset > legend {
+    display: block;
+    width: 100%;
+    padding: 0;
+    font: inherit;
+    line-height: 1.5;
+}
+.ep-checks {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+    gap: 6px 14px;
+    margin-top: 8px;
+}
+.ep-checks .cdx-checkbox {
+    margin-bottom: 0;
+}
+.ep-locale-control {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 48%;
+    min-width: 0;
 }
 .ep-field :is(.cdx-select, .cdx-text-input) {
     width: 48%;
@@ -291,34 +395,24 @@
     height: 48px;
     line-height: 48px;
 }
-@media (max-width: 600px) {
-    .ep-grid {
-        display: block;
-    }
-    .ep-grid aside {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 2px;
-        border: 0;
-        padding: 0;
-    }
-    .ep-grid aside .cdx-text-input {
-        width: 100%;
-        margin-bottom: 6px;
-    }
-    .ep-grid aside > button {
-        width: 32%;
-        padding: 5px 0;
-        text-align: center;
-        font-size: 13px;
-    }
-    .ep-fields {
-        height: 40vh;
-        padding-right: 2px;
-    }
-    .ep-settings.cdx-dialog {
-        max-width: 100vw;
-    }
+.ep-sample-side {
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+}
+.ep-sample-side > p {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+}
+.ep-sample-side-img {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    min-height: 76px;
+    max-width: 42%;
+    background: var(--ep-wash);
+    border-radius: 6px;
 }
 .ep-settings .ep-grid .cdx-text-input,
 .ep-settings .ep-grid .cdx-select {
@@ -329,8 +423,11 @@
 .ep-settings .ep-grid aside .cdx-text-input {
     width: 100%;
 }
-.ep-settings .ep-field :is(.cdx-text-input, .cdx-select) {
+.ep-settings .ep-field :is(.cdx-text-input, .cdx-select, .cdx-select-vue) {
     width: 48%;
+}
+.ep-settings .ep-field .ep-locale-control :is(.cdx-select-vue, .cdx-text-input) {
+    width: 100%;
 }
 .ep-grid aside,
 .ep-fields {
@@ -478,9 +575,6 @@
     min-width: 0;
     max-width: 100%;
 }
-.ep-settings .ep-field .cdx-select-vue {
-    width: 48%;
-}
 .ep-last-edit {
     display: flex;
     flex-wrap: wrap;
@@ -514,4 +608,65 @@
     margin-inline-start: auto;
     flex-shrink: 0;
     font-size: 14px;
+}
+@media (max-width: 600px) {
+    .ep-grid {
+        display: block;
+    }
+    .ep-grid aside {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px;
+        border: 0;
+        padding: 0;
+    }
+    .ep-grid aside .ep-search,
+    .ep-grid aside .cdx-text-input {
+        width: 100%;
+        margin-bottom: 6px;
+    }
+    .ep-grid aside > button {
+        width: 32%;
+        padding: 5px 0;
+        text-align: center;
+        font-size: 13px;
+    }
+    .ep-fields {
+        height: 40vh;
+        padding-right: 2px;
+    }
+    .ep-settings.cdx-dialog {
+        max-width: 100vw;
+    }
+    .ep-settings .ep-field:not(.ep-field--toggle) {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+    .ep-settings .ep-field :is(.cdx-text-input, .cdx-select, .cdx-select-vue, .ep-locale-control) {
+        width: 100%;
+    }
+    .ep-dialog-footer {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+    .ep-footer-actions {
+        margin-inline-start: 0;
+        justify-content: flex-end;
+    }
+    .ep-layout-side {
+        flex-direction: column;
+    }
+    .ep-side-thumb {
+        width: 100%;
+        max-width: 100%;
+        padding-inline-start: 0;
+        padding-top: 10px;
+        border-inline-start: 0;
+        border-top: 1px solid var(--ep-line);
+    }
+    .ep-side-thumb img {
+        max-height: min(36vh, 220px);
+    }
 }

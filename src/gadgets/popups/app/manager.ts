@@ -24,18 +24,29 @@ export const rights = ref<string[]>([]);
 export const previews = ref(true);
 const controllers = new Map<number, AbortController>();
 const timers = new Map<number, number>();
+interface PendingLoad {
+    anchor: HTMLAnchorElement;
+    controller: AbortController;
+    promise: Promise<Preview | undefined>;
+    preview?: Preview;
+    failed: boolean;
+    done: boolean;
+    onUpdate?: (view: Preview) => void;
+}
 let disabled = false;
 let serial = 0;
 let layer = 0;
 let pending: HTMLAnchorElement | undefined;
 let original: string | null = null;
 let opening = 0;
-let warming: AbortController | undefined;
+let prefetchTimer = 0;
+let warming: PendingLoad | undefined;
 let hover = 0;
 let focus = 0;
 const restore = () => {
     window.clearTimeout(opening);
-    warming?.abort();
+    window.clearTimeout(prefetchTimer);
+    warming?.controller.abort();
     warming = undefined;
     if (pending && original !== null) {
         pending.title = original;
@@ -108,35 +119,74 @@ export const pin = (p: Panel): void => {
     }
     schedule();
 };
-export const refresh = async (p: Panel): Promise<void> => {
+const attachLoad = (p: Panel, task: PendingLoad) => {
     controllers.get(p.id)?.abort();
-    const controller = new AbortController();
-    controllers.set(p.id, controller);
+    controllers.set(p.id, task.controller);
+    task.onUpdate = updated => {
+        if (!task.controller.signal.aborted && panels.includes(p)) {
+            p.preview = updated;
+        }
+    };
+    if (task.done) {
+        p.loading = false;
+        p.failed = task.failed;
+        if (task.preview) {
+            p.preview = task.preview;
+        }
+        return;
+    }
     p.loading = true;
     p.failed = false;
-    try {
-        const data = await load(p.target, { ...prefs }, controller.signal);
+    void task.promise.then(async data => {
         if (prefs.lazyPreviews) {
             await new Promise<void>(resolve => {
                 requestAnimationFrame(() => resolve());
             });
         }
-        if (!controller.signal.aborted) {
-            p.preview = data;
-        }
-    } catch (error) {
-        if (!controller.signal.aborted) {
-            p.failed = true;
-            if (prefs.debugging) {
-                console.warn(error);
+        if (!task.controller.signal.aborted && panels.includes(p)) {
+            if (task.failed) {
+                p.failed = true;
+            } else if (task.preview ?? data) {
+                p.preview = task.preview ?? data;
             }
-        }
-    } finally {
-        if (!controller.signal.aborted) {
-            controllers.delete(p.id);
             p.loading = false;
         }
-    }
+    });
+};
+const startLoad = (anchor: HTMLAnchorElement, target: Target): PendingLoad => {
+    const controller = new AbortController();
+    const task: PendingLoad = {
+        anchor,
+        controller,
+        failed: false,
+        done: false,
+        promise: Promise.resolve(undefined),
+    };
+    task.promise = load(target, { ...prefs }, controller.signal, updated => {
+        task.preview = updated;
+        task.onUpdate?.(updated);
+    })
+        .then(data => {
+            task.preview ??= data;
+            task.done = true;
+            return data;
+        })
+        .catch((error: unknown) => {
+            if (!controller.signal.aborted) {
+                task.failed = true;
+                task.done = true;
+                if (prefs.debugging) {
+                    console.warn(error);
+                }
+            }
+            return undefined;
+        });
+    return task;
+};
+export const refresh = async (p: Panel): Promise<void> => {
+    const task = startLoad(p.anchor, p.target);
+    attachLoad(p, task);
+    await task.promise;
 };
 export const canLoad = (t: Target): boolean =>
     previews.value &&
@@ -174,7 +224,13 @@ const open = (anchor: HTMLAnchorElement, target: Target, parent: number, keyboar
             return;
         }
         if (canLoad(target) && !prefs.previewButton) {
-            void refresh(panel);
+            if (warming?.anchor === anchor) {
+                const handoff = warming;
+                warming = undefined;
+                attachLoad(panel, handoff);
+            } else {
+                void refresh(panel);
+            }
         }
     }
     if (keyboard) {
@@ -245,15 +301,21 @@ const enter = (event: PointerEvent | FocusEvent) => {
         original = anchor.getAttribute('title');
         anchor.removeAttribute('title');
     }
-    if (!prefs.lazyDownloads && canLoad(t) && !prefs.previewButton) {
-        const controller = new AbortController();
-        warming = controller;
-        void load(t, { ...prefs }, controller.signal).catch(() => undefined);
+    if (!prefs.lazyDownloads && canLoad(t) && !prefs.previewButton && prefs.delay > 0) {
+        const prefetchDelay = Math.min(120, Math.floor(prefs.delay / 2));
+        prefetchTimer = window.setTimeout(() => {
+            if (pending === anchor && !disabled && !dialog.value) {
+                warming = startLoad(anchor, t);
+            }
+        }, prefetchDelay);
     }
     opening = window.setTimeout(() => {
+        window.clearTimeout(prefetchTimer);
         open(anchor, t, parent, keyboard);
-        warming?.abort();
-        warming = undefined;
+        if (warming && warming.anchor !== anchor) {
+            warming.controller.abort();
+            warming = undefined;
+        }
     }, prefs.delay);
 };
 const exit = (event: PointerEvent | FocusEvent) => {

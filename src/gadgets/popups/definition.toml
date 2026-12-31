@@ -3,6 +3,7 @@ dependencies = [
     "vue",
     "@wikimedia/codex",
     "mediawiki.api",
+    "mediawiki.jqueryMsg",
     "mediawiki.Title",
     "mediawiki.user",
     "mediawiki.util",

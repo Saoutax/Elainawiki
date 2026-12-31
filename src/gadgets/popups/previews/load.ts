@@ -1,4 +1,10 @@
 import { createCache } from '../mediawiki/cache';
+import {
+    ensureMessages,
+    resolveDefaultRoleLabel,
+    resolveGenderLabel,
+    resolveGroupLabel,
+} from '../mediawiki/messages';
 import type { Target } from '../mediawiki/target';
 import type { Preferences } from '../settings/schema';
 import { differences, excerpt, type Row } from './content';
@@ -53,6 +59,7 @@ export interface Preview {
     profile?: {
         name: string;
         groups: string[];
+        defaultRole?: string;
         edits?: number;
         registered?: string;
         lastEdit?: { stamp: string; url?: string; page?: string };
@@ -105,7 +112,6 @@ export const registerFilter = (fn: Filter, override = false): (() => void) => {
     };
 };
 export const cache = createCache<Reply>();
-const api = new mw.Api();
 export const request = (
     params: Record<string, string | number>,
     signal: AbortSignal,
@@ -115,7 +121,7 @@ export const request = (
         JSON.stringify([mw.config.get('wgUserName'), mw.config.get('wgUserLanguage'), params]),
         signal,
         () => {
-            const pending = api.get({ action: 'query', formatversion: 2, ...params });
+            const pending = new mw.Api().get({ action: 'query', formatversion: 2, ...params });
             return {
                 result: Promise.resolve(pending).then(data => data as Reply),
                 cancel: () => pending.abort(),
@@ -123,6 +129,41 @@ export const request = (
         },
         ttl,
     );
+interface ImageResult {
+    file: string;
+    image: string;
+    large: string;
+}
+const fetchImageInfo = async (
+    name: string,
+    width: number,
+    signal: AbortSignal,
+): Promise<ImageResult | undefined> => {
+    try {
+        const file = (
+            await request(
+                {
+                    titles: `File:${name}`,
+                    prop: 'imageinfo',
+                    iiprop: 'url',
+                    iiurlwidth: width,
+                },
+                signal,
+            )
+        ).query?.pages?.[0];
+        const info = file?.imageinfo?.[0];
+        if (!file || !info) {
+            return undefined;
+        }
+        return {
+            file: file.title,
+            image: info.thumburl ?? info.url,
+            large: info.url,
+        };
+    } catch {
+        return undefined;
+    }
+};
 const date = (s: string, p: Preferences, options: object = p.dateTimeFormatterOptions) => {
     try {
         return new Intl.DateTimeFormat(p.locale || undefined, options).format(new Date(s));
@@ -131,7 +172,12 @@ const date = (s: string, p: Preferences, options: object = p.dateTimeFormatterOp
     }
 };
 const limit = (n: number) => Math.min(50, n);
-export const load = async (t: Target, p: Preferences, signal: AbortSignal): Promise<Preview> => {
+export const load = async (
+    t: Target,
+    p: Preferences,
+    signal: AbortSignal,
+    onUpdate?: (view: Preview) => void,
+): Promise<Preview> => {
     const view: Preview = { title: t.title, rows: [], info: [] };
     const list = (pages?: Page[]) => {
         for (const item of pages ?? []) {
@@ -238,12 +284,16 @@ export const load = async (t: Target, p: Preferences, signal: AbortSignal): Prom
         }
         return view;
     }
+    const hasOldid = /^\d+$/.test(t.old);
+    const raw = (t.ns === 10 && p.previewRawTemplates) || !p.previewKillTemplates;
+    const needSource =
+        raw || p.summaryData || (p.images && !p.neverGetThumbs) || filters.length > 0;
     const opts: Record<string, string | number> = {
         prop: 'info|revisions',
-        rvprop: 'ids|timestamp|content',
-        rvslots: 'main',
+        rvprop: needSource ? 'ids|timestamp|content' : 'ids|timestamp',
+        ...(needSource ? { rvslots: 'main' } : {}),
     };
-    if (/^\d+$/.test(t.old)) {
+    if (hasOldid) {
         opts.revids = t.old;
     } else {
         opts.titles = t.title;
@@ -252,7 +302,7 @@ export const load = async (t: Target, p: Preferences, signal: AbortSignal): Prom
     if (t.ns === 6) {
         opts.prop += `|imageinfo${p.imageLinks ? '|fileusage' : ''}`;
         opts.iiprop = 'url';
-        opts.iiurlwidth = p.imageSizeLarge;
+        opts.iiurlwidth = Math.min(p.imageSizeLarge * 2, 640);
     }
     if (t.ns === 14 && p.categoryMembers) {
         Object.assign(opts, {
@@ -271,38 +321,100 @@ export const load = async (t: Target, p: Preferences, signal: AbortSignal): Prom
             usprop: 'editcount|registration|gender|groups|blockinfo',
         });
     }
-    const q = (await request(opts, signal, t.user ? 30000 : undefined)).query;
+    const queryPromise = request(opts, signal, t.user ? 30000 : undefined);
+    const parsePromise = raw
+        ? Promise.resolve<Reply['parse']>(undefined)
+        : request(
+              hasOldid
+                  ? {
+                        action: 'parse',
+                        oldid: t.old,
+                        prop: 'text|images',
+                        disablelimitreport: 1,
+                    }
+                  : {
+                        action: 'parse',
+                        page: t.title,
+                        redirects: 1,
+                        prop: 'text|images',
+                        disablelimitreport: 1,
+                    },
+              signal,
+          )
+              .then(reply => reply.parse)
+              .catch((error: unknown) => {
+                  if (signal.aborted) {
+                      throw error;
+                  }
+                  return undefined;
+              });
+    const q = (await queryPromise).query;
     const page = q?.pages?.[0];
     const user = q?.users?.[0];
+    let messagesPromise: Promise<void> | undefined;
+    let buildProfile: (() => void) | undefined;
     if (user) {
         const anonymous = mw.util.isIPAddress(t.user);
+        const missing = user.missing === true || user.invalid === true;
         const last = q?.usercontribs?.[0];
-        view.profile = {
-            name: t.user,
-            lastEdit: p.lastModified
-                ? {
-                      stamp: last?.timestamp ? date(last.timestamp, p) : '暂无公开编辑',
-                      url:
-                          last?.title && last.revid
-                              ? mw.util.getUrl(last.title, { oldid: String(last.revid) })
-                              : undefined,
-                      page: last?.title,
-                  }
-                : undefined,
-            anonymous,
-            missing: user.missing === true || user.invalid === true,
-            groups: (user.groups ?? []).filter(x => !['*', 'user', 'autoconfirmed'].includes(x)),
-            edits: user.editcount,
-            blocked: Boolean(user.blockid),
-            registered: user.registration
-                ? date(user.registration, p, p.dateFormatterOptions)
-                : undefined,
-            gender: p.showGender && user.gender !== 'unknown' ? user.gender : undefined,
+        const rawGroups = (user.groups ?? []).filter(
+            x => !['*', 'user', 'autoconfirmed'].includes(x),
+        );
+        const rawGender =
+            p.showGender && user.gender && user.gender !== 'unknown' ? user.gender : undefined;
+        const messageKeys: string[] = [];
+        if (!anonymous && !missing) {
+            if (rawGroups.length) {
+                for (const group of rawGroups) {
+                    messageKeys.push(`group-${group}-member`, `group-${group}`);
+                }
+            } else {
+                messageKeys.push('group-user-member', 'group-user');
+            }
+        }
+        if (rawGender) {
+            messageKeys.push(`gender-${rawGender}`);
+        }
+        if (messageKeys.length) {
+            messagesPromise = ensureMessages(messageKeys);
+        }
+        const genderParam = user.gender ?? 'unknown';
+        buildProfile = () => {
+            view.profile = {
+                name: t.user,
+                lastEdit: p.lastModified
+                    ? {
+                          stamp: last?.timestamp ? date(last.timestamp, p) : '暂无公开编辑',
+                          url:
+                              last?.title && last.revid
+                                  ? mw.util.getUrl(last.title, { oldid: String(last.revid) })
+                                  : undefined,
+                          page: last?.title,
+                      }
+                    : undefined,
+                anonymous,
+                missing,
+                groups: rawGroups.map(group => resolveGroupLabel(group, genderParam)),
+                defaultRole:
+                    !anonymous && !missing && !rawGroups.length
+                        ? resolveDefaultRoleLabel(genderParam)
+                        : undefined,
+                edits: user.editcount,
+                blocked: Boolean(user.blockid),
+                registered: user.registration
+                    ? date(user.registration, p, p.dateFormatterOptions)
+                    : undefined,
+                gender: rawGender ? resolveGenderLabel(rawGender) : undefined,
+            };
         };
     }
     list(q?.categorymembers);
     list(page?.fileusage);
     if (!page || page.missing) {
+        if (messagesPromise) {
+            await messagesPromise;
+        }
+        buildProfile?.();
         if (!view.profile) {
             view.info.push('页面不存在');
         }
@@ -349,27 +461,39 @@ export const load = async (t: Target, p: Preferences, signal: AbortSignal): Prom
         }
     }
     if (!revision) {
+        if (messagesPromise) {
+            await messagesPromise;
+        }
+        buildProfile?.();
         return view;
     }
-    const raw = (t.ns === 10 && p.previewRawTemplates) || !p.previewKillTemplates;
-    const parsed = raw
-        ? undefined
-        : (
-              await request(
-                  {
-                      action: 'parse',
-                      oldid: revision.revid,
-                      prop: 'text|images',
-                      disableeditsection: 1,
-                  },
-                  signal,
-              ).catch((error: unknown) => {
-                  if (signal.aborted || !source) {
-                      throw error;
-                  }
-                  return { parse: undefined };
-              })
-          ).parse;
+    const wantImage = p.images && !p.neverGetThumbs;
+    const thumbFetchWidth = Math.min(p.imageSizeLarge * 2, 640);
+    let sourceImage: string | undefined;
+    let sourceImagePromise: Promise<ImageResult | undefined> | undefined;
+    if (wantImage) {
+        if (t.ns === 6) {
+            const info = page.imageinfo?.[0];
+            if (info) {
+                view.file = page.title;
+                view.image = info.thumburl ?? info.url;
+                view.large = info.url;
+            }
+        } else {
+            const match = new RegExp(
+                `(?:^|[|])\\s*(?:${p.imageVarsRegexp})\\s*=\\s*([^|}\\n]+)`,
+                'im',
+            )
+                .exec(source)?.[1]
+                ?.trim();
+            if (match && !match.includes('[')) {
+                sourceImage = match;
+                sourceImagePromise = fetchImageInfo(match, thumbFetchWidth, signal);
+            }
+        }
+    }
+    const [, parsed] = await Promise.all([messagesPromise, parsePromise]);
+    buildProfile?.();
     const fragment = document.createElement('template');
     if (raw || !parsed?.text) {
         if (raw) {
@@ -400,40 +524,29 @@ export const load = async (t: Target, p: Preferences, signal: AbortSignal): Prom
             }
         }
     } else {
-        fragment.innerHTML = parsed?.text ?? '';
+        fragment.innerHTML = parsed.text;
     }
-    const root = document.createElement('div');
-    root.append(fragment.content);
-    view.rows.unshift(...excerpt(root, p, t.hash));
-    if (p.images && !p.neverGetThumbs) {
-        const match = new RegExp(`(?:^|[|])\\s*(?:${p.imageVarsRegexp})\\s*=\\s*([^|}\\n]+)`, 'im')
-            .exec(source)?.[1]
-            ?.trim();
-        const image = match && !match.includes('[') ? match : parsed?.images?.[0];
-        let file = page;
-        if (t.ns !== 6 && image) {
-            try {
-                file =
-                    (
-                        await request(
-                            {
-                                titles: `File:${image}`,
-                                prop: 'imageinfo',
-                                iiprop: 'url',
-                                iiurlwidth: p.imageSizeLarge,
-                            },
-                            signal,
-                        )
-                    ).query?.pages?.[0] ?? page;
-            } catch {
-                /* Text is still useful without a thumbnail. */
+    view.rows.unshift(...excerpt(fragment.content, p, t.hash));
+    if (wantImage && t.ns !== 6) {
+        const imageName = sourceImage ?? parsed?.images?.[0];
+        const imagePromise = sourceImage
+            ? sourceImagePromise
+            : imageName
+              ? fetchImageInfo(imageName, thumbFetchWidth, signal)
+              : undefined;
+        if (imagePromise) {
+            if (onUpdate) {
+                void imagePromise.then(info => {
+                    if (!signal.aborted && info) {
+                        onUpdate({ ...view, ...info });
+                    }
+                });
+            } else {
+                const info = await imagePromise;
+                if (info) {
+                    Object.assign(view, info);
+                }
             }
-        }
-        const info = file.imageinfo?.[0];
-        if (info) {
-            view.file = file.title;
-            view.image = info.thumburl ?? info.url;
-            view.large = info.url;
         }
     }
     return view;

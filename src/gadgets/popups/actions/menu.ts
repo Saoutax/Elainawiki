@@ -44,23 +44,23 @@ export const actions = (
     const special = (name: string, target = title) => mw.util.getUrl(`Special:${name}/${target}`);
 
     const rev = /^\d+$/.test(t.old) ? t.old : String(view?.revision ?? '');
-    add('编辑', page({ action: 'edit' }), 'e');
-    add('历史', page({ action: 'history' }), 'h');
+    add('编辑', page({ action: 'edit' }), 'e', 'edit');
+    add('历史', page({ action: 'history' }), 'h', 'history');
     if (p.lastEditLink) {
-        add('最近编辑', page({ diff: 'cur', oldid: 'prev' }), '/');
+        add('最近编辑', page({ diff: 'cur', oldid: 'prev' }), '/', 'diff');
     }
     if (view && view.title !== title && p.appendRedirNavLinks) {
-        add('编辑目标页', mw.util.getUrl(view.title, { action: 'edit' }));
-        add('目标页历史', mw.util.getUrl(view.title, { action: 'history' }));
+        add('编辑目标页', mw.util.getUrl(view.title, { action: 'edit' }), '', 'edit');
+        add('目标页历史', mw.util.getUrl(view.title, { action: 'history' }), '', 'history');
     }
     if (t.rcid && admin('patrol')) {
-        add('巡查', page({ rcid: t.rcid }));
+        add('巡查', page({ rcid: t.rcid }), '', 'admin');
     }
     if (t.kind === 'diff' && view?.revision) {
-        add('感谢', special('Thanks', String(view.revision)));
+        add('感谢', special('Thanks', String(view.revision)), '', 'diff');
     }
     if (rev && p.historicalLinks && (t.old || t.diff)) {
-        add('编辑此版本', page({ action: 'edit', oldid: rev }));
+        add('编辑此版本', page({ action: 'edit', oldid: rev }), '', 'edit');
         add(
             '撤销',
             page({
@@ -68,6 +68,8 @@ export const actions = (
                 undo: view?.revision ? String(view.revision) : rev,
                 undoafter: String(view?.previous ?? ''),
             }),
+            '',
+            'diff',
         );
         local('回退到此版本', async () => {
             const previous = t.diff === 'prev';
@@ -122,10 +124,12 @@ export const actions = (
         });
     }
     if (full) {
-        add('历史订阅', page({ action: 'history', feed: 'rss' }));
+        add('历史订阅', page({ action: 'history', feed: 'rss' }), '', 'history');
         add(
             '编辑者统计',
             `https://xtools.wmcloud.org/articleinfo/${location.hostname}/${encodeURIComponent(title)}`,
+            '',
+            'search',
         );
         const compare = async (mine: boolean) => {
             const q = await request(
@@ -157,18 +161,28 @@ export const actions = (
         if (!mw.user.isAnon()) {
             local('自我上次编辑以来', () => compare(true));
         }
-        add('原始文本', page({ action: 'raw' }));
-        add('仅正文', page({ action: 'render' }));
-        add('站内搜索', special('Search'));
-        add('全域搜索', `https://global-search.toolforge.org/?q=${encodeURIComponent(title)}`);
-        add('网页搜索', `https://www.google.com/search?q=${encodeURIComponent(title)}`);
-        add('清除缓存', page({ action: 'purge' }), 'p');
-        add('空编辑', page({ action: 'edit' }));
+        add('原始文本', page({ action: 'raw' }), '', 'tools');
+        add('仅正文', page({ action: 'render' }), '', 'tools');
+        add('站内搜索', special('Search'), '', 'search');
+        add(
+            '全域搜索',
+            `https://global-search.toolforge.org/?q=${encodeURIComponent(title)}`,
+            '',
+            'search',
+        );
+        add(
+            '网页搜索',
+            `https://www.google.com/search?q=${encodeURIComponent(title)}`,
+            '',
+            'search',
+        );
+        add('清除缓存', page({ action: 'purge' }), 'p', 'tools');
+        add('空编辑', page({ action: 'edit' }), '', 'edit');
     }
-    add('链入页面', special('WhatLinksHere'), 'l');
-    add('相关更改', special('RecentChangesLinked'), 'r');
+    add('链入页面', special('WhatLinksHere'), 'l', 'tools');
+    add('相关更改', special('RecentChangesLinked'), 'r', 'tools');
     if (rights.includes('move')) {
-        add('移动', special('MovePage'), 'm');
+        add('移动', special('MovePage'), 'm', 'edit');
     }
     if (!mw.user.isAnon()) {
         local('监视', () => perform({ action: 'watch', titles: title }), 'w');
@@ -179,51 +193,66 @@ export const actions = (
     if (talk) {
         group = '讨论';
         if (talk !== title) {
-            add('讨论页', mw.util.getUrl(talk), 't');
-            add('编辑讨论页', mw.util.getUrl(talk, { action: 'edit' }));
+            add('讨论页', mw.util.getUrl(talk), 't', 'talk');
+            add('编辑讨论页', mw.util.getUrl(talk, { action: 'edit' }), '', 'talk');
         } else if (subject) {
-            add('查看条目', mw.util.getUrl(subject), 'a');
-            add('编辑条目', mw.util.getUrl(subject, { action: 'edit' }));
+            add('查看条目', mw.util.getUrl(subject), 'a', 'talk');
+            add('编辑条目', mw.util.getUrl(subject, { action: 'edit' }), '', 'talk');
         }
-        add('添加话题', mw.util.getUrl(talk, { action: 'edit', section: 'new' }), '+');
+        add('添加话题', mw.util.getUrl(talk, { action: 'edit', section: 'new' }), '+', 'talk');
     }
     if (t.user) {
         group = '用户';
-        add('用户页', mw.util.getUrl(`User:${t.user}`), 'u');
-        add('用户子页', special('PrefixIndex', `User:${t.user}/`));
-        add('留言', mw.util.getUrl(`User talk:${t.user}`, { action: 'edit', section: 'new' }));
-        add('贡献', special('Contributions', t.user), 'c');
-        add('用户日志', mw.util.getUrl('Special:Log', { user: t.user }));
+        add('用户页', mw.util.getUrl(`User:${t.user}`), 'u', 'user');
+        add('用户子页', special('PrefixIndex', `User:${t.user}/`), '', 'user');
+        add(
+            '留言',
+            mw.util.getUrl(`User talk:${t.user}`, { action: 'edit', section: 'new' }),
+            '',
+            'user',
+        );
+        add('贡献', special('Contributions', t.user), 'c', 'user');
+        add('用户日志', mw.util.getUrl('Special:Log', { user: t.user }), '', 'user');
         if (mw.util.isIPAddress(t.user)) {
-            add('IP 信息', `https://search.arin.net/rdap/?query=${encodeURIComponent(t.user)}`);
+            add(
+                'IP 信息',
+                `https://search.arin.net/rdap/?query=${encodeURIComponent(t.user)}`,
+                '',
+                'user',
+            );
         } else {
-            add('发送邮件', special('EmailUser', t.user));
+            add('发送邮件', special('EmailUser', t.user), '', 'user');
         }
         const counter =
             p.editCounterTool === 'custom'
                 ? p.editCounterUrl.replace('$1', encodeURIComponent(t.user))
                 : `https://xtools.wmcloud.org/${p.editCounterTool === 'supercount' ? 'sc' : 'ec'}/${location.hostname}/${encodeURIComponent(t.user)}`;
         if (/^https:\/\//i.test(counter)) {
-            add('编辑统计', counter, '#');
+            add('编辑统计', counter, '#', 'search');
         }
     }
     group = '管理';
     if (admin('protect')) {
-        add('保护或解除保护', page({ action: 'protect' }));
-        add('保护日志', mw.util.getUrl('Special:Log/protect', { page: title }));
+        add('保护或解除保护', page({ action: 'protect' }), '', 'admin');
+        add('保护日志', mw.util.getUrl('Special:Log/protect', { page: title }), '', 'admin');
     }
     if (admin('delete')) {
-        add('删除', page({ action: 'delete' }));
-        add('恢复', special('Undelete'));
-        add('删除日志', mw.util.getUrl('Special:Log/delete', { page: title }));
+        add('删除', page({ action: 'delete' }), '', 'admin');
+        add('恢复', special('Undelete'), '', 'admin');
+        add('删除日志', mw.util.getUrl('Special:Log/delete', { page: title }), '', 'admin');
     }
     if (t.user && admin('block')) {
-        add('封禁', special('Block', t.user));
-        add('解除封禁', special('Unblock', t.user));
-        add('封禁日志', mw.util.getUrl('Special:Log/block', { page: `User:${t.user}` }));
+        add('封禁', special('Block', t.user), '', 'admin');
+        add('解除封禁', special('Unblock', t.user), '', 'admin');
+        add(
+            '封禁日志',
+            mw.util.getUrl('Special:Log/block', { page: `User:${t.user}` }),
+            '',
+            'admin',
+        );
     }
     if (t.user && admin('deletedhistory')) {
-        add('已删除贡献', special('DeletedContributions', t.user));
+        add('已删除贡献', special('DeletedContributions', t.user), '', 'admin');
     }
     if (p.setupMenu) {
         group = '弹窗';

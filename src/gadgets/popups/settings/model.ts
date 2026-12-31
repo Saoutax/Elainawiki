@@ -1,3 +1,4 @@
+import { sameValue } from './options';
 import { defaults, type Field, fields, type Preferences } from './schema';
 
 export const parseValue = (field: Field, input: unknown): unknown => {
@@ -55,11 +56,10 @@ export const decode = (input: unknown): Preferences => {
     }
     return result;
 };
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 export const compact = (prefs: Preferences): string => {
     const diff: Partial<Preferences> = {};
     for (const { key } of fields) {
-        if (!same(prefs[key], defaults[key])) {
+        if (!sameValue(prefs[key], defaults[key])) {
             Object.assign(diff, { [key]: prefs[key] });
         }
     }
@@ -68,7 +68,7 @@ export const compact = (prefs: Preferences): string => {
 export const merge = (base: Preferences, local: Preferences, remote: Preferences): Preferences => {
     const result = { ...remote };
     for (const { key } of fields) {
-        if (same(base[key], remote[key])) {
+        if (sameValue(base[key], remote[key])) {
             Object.assign(result, { [key]: local[key] });
         }
     }

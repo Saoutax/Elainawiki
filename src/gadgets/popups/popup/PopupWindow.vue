@@ -33,6 +33,19 @@ const expanded = ref(false);
 const lite = computed(() => prefs.structure === 'lite');
 const classic = computed(() => prefs.structure === 'original');
 const view = computed(() => p.preview);
+const sideImage = computed(
+    () =>
+        !lite.value &&
+        prefs.imageLayout === 'side' &&
+        Boolean(view.value?.image) &&
+        (!p.menu || classic.value),
+);
+const sideWidth = computed(() =>
+    expanded.value ? Math.min(Math.round(prefs.imageSizeLarge * 1.5), 420) : prefs.imageSizeLarge,
+);
+const panelWidth = computed(() =>
+    sideImage.value ? prefs.maxWidth + sideWidth.value + 25 : prefs.maxWidth,
+);
 const title = computed(() =>
     prefs.simplifyMainLink
         ? p.target.kind === 'history'
@@ -170,7 +183,7 @@ const settings = () => {
             left: p.x + 'px',
             top: p.y + 'px',
             zIndex: 1000 + p.z,
-            width: prefs.maxWidth + 'px',
+            width: panelWidth + 'px',
         }"
         @pointerdown="start"
         @pointermove="move"
@@ -281,12 +294,17 @@ const settings = () => {
                             ><CdxIcon :icon="cdxIconReload" size="small" />重试</CdxButton
                         >
                     </div>
-                    <PreviewDetails v-else-if="view" :view="view" :target="p.target">
+                    <PreviewDetails
+                        v-else-if="view"
+                        :view="view"
+                        :target="p.target"
+                        :side="sideImage"
+                    >
                         <a v-if="view.title !== p.target.title" :href="mwUrl(view.title)"
                             >→ {{ view.title }}</a
                         >
                         <a
-                            v-if="!lite && view.image"
+                            v-if="!lite && view.image && !sideImage"
                             class="ep-thumb"
                             :href="
                                 prefs.thumbAction === 'fullsize'
@@ -300,7 +318,7 @@ const settings = () => {
                             "
                             ><img
                                 :width="expanded ? prefs.imageSizeLarge : prefs.imageSize"
-                                :src="view.image"
+                                :src="expanded && view.large ? view.large : view.image"
                                 :alt="view.file"
                         /></a>
                         <div v-for="(row, i) in view.rows" :key="i" :class="['ep-row', row.change]">
@@ -324,6 +342,25 @@ const settings = () => {
                             "
                             >暂无预览</span
                         >
+                        <template v-if="sideImage && view.image" #side>
+                            <a
+                                class="ep-side-thumb"
+                                :style="{ '--ep-side-width': sideWidth + 'px' }"
+                                :href="
+                                    prefs.thumbAction === 'fullsize'
+                                        ? view.large
+                                        : mwUrl(view.file || view.title)
+                                "
+                                @click="
+                                    prefs.thumbAction === 'toggle'
+                                        ? ($event.preventDefault(), (expanded = !expanded))
+                                        : undefined
+                                "
+                                ><img
+                                    :src="expanded && view.large ? view.large : view.image"
+                                    :alt="view.file"
+                            /></a>
+                        </template>
                     </PreviewDetails>
                     <CdxButton
                         v-else-if="canLoad(p.target) || prefs.simplePopups"
