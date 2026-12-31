@@ -7,6 +7,7 @@
 包管理器使用 `pnpm`：
 
 ```bash
+pnpm run check             # 一键执行提交前检查（自动格式化，不含部署预检）
 pnpm run validate          # 校验小工具定义、区块列表与源文件
 pnpm run build             # 校验并打包 JS/TS (Rolldown) 与 CSS (LightningCSS) 到 dist/
 pnpm run deploy --dry-run  # 构建并预览部署计划（无需凭据，不修改 Wiki）
@@ -44,14 +45,8 @@ dist/                     # 构建产物（git 忽略）
 
 ## 变更验证
 
-修改代码或配置后，根据改动范围运行验证：
+修改代码或配置后，提交前运行完整的本地检查。命令会写回格式化结果，随后执行 typecheck、lint、test、validate、build 和工作区及暂存区的 Git 空白检查。部署预检按需单独运行。
 
 ```bash
-pnpm run fmt
-pnpm run typecheck
-pnpm run lint
-pnpm run test
-pnpm run validate
-pnpm run build
-pnpm run deploy --dry-run
+pnpm run check
 ```

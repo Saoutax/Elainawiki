@@ -1,5 +1,6 @@
 {
   "yaml.schemas": {
     "./.vscode/schemas/gadgets-definition-list.json": "src/gadgets/Gadgets-definition-list.yaml"
-  }
+  },
+  "js/ts.tsdk.path": "node_modules\\typescript"
 }

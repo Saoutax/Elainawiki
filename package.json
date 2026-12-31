@@ -11,6 +11,7 @@
   "type": "module",
   "scripts": {
     "build": "tsx --tsconfig tsconfig.node.json scripts/cli.ts build",
+    "check": "pnpm run fmt && pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run validate && pnpm run build",
     "deploy": "tsx --tsconfig tsconfig.node.json scripts/cli.ts deploy",
     "dev": "tsx watch --tsconfig tsconfig.node.json --include \"dev/**/*\" --include \"src/html/**/*\" --include \"src/gadgets/**/*\" dev/server.ts",
     "dev:popups": "pnpm run build && node dev/popups.mjs",
