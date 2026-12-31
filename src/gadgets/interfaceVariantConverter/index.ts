@@ -624,13 +624,12 @@ $(() =>
         });
         windowManager.addWindows([aivcDialog]);
 
-        const portletLink = mw.util.addPortletLink(
-            'p-cactions',
-            '#',
-            wgULS('自动繁简转换', '自動繁簡轉換'),
-            'ca-VariantConverter',
-            wgULS('自动同步界面消息的繁简版本', '自動同步介面消息的繁簡版本'),
-        );
+        const portletLink = mw.util.addPortletLink('p-cactions', {
+            href: '#',
+            text: wgULS('自动繁简转换', '自動繁簡轉換'),
+            id: 'ca-VariantConverter',
+            tooltip: wgULS('自动同步界面消息的繁简版本', '自動同步介面消息的繁簡版本'),
+        });
         if (portletLink) {
             $(portletLink).on('click', (e: JQuery.ClickEvent) => {
                 e.preventDefault();

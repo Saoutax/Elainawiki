@@ -1,3 +1,26 @@
+import type { PortletLinkOptions } from 'types-mediawiki/mw/util';
+
+// Older user scripts still call the global alias with positional arguments.
+const addPortletLink = (
+    portletId: string,
+    ...args:
+        | [options: PortletLinkOptions]
+        | [
+              href: string,
+              text: string,
+              id?: string,
+              tooltip?: string,
+              accesskey?: string,
+              nextnode?: PortletLinkOptions['nextnode'],
+          ]
+): HTMLLIElement | null => {
+    if (args.length === 1) {
+        return mw.util.addPortletLink(portletId, args[0]);
+    }
+    const [href, text, id, tooltip, accesskey, nextnode] = args;
+    return mw.util.addPortletLink(portletId, { href, text, id, tooltip, accesskey, nextnode });
+};
+
 declare global {
     interface Window {
         wgUXS: typeof wgUXS;
@@ -6,7 +29,7 @@ declare global {
         libPrefixNumber: typeof libPrefixNumber;
         libGetPageNames: typeof libGetPageNames;
         wgGetEditRequestPreload: typeof wgGetEditRequestPreload;
-        addPortletLink?: typeof mw.util.addPortletLink;
+        addPortletLink?: typeof addPortletLink;
         getURLParamValue?: typeof mw.util.getParamValue;
         hasClass?: (element: JQuery.Selector | HTMLElement | JQuery, className: string) => boolean;
         importScriptCallback?: (page: string, ready?: () => void) => Promise<void>;
@@ -68,12 +91,7 @@ window.wgUVS = <T = string>(
  *
  * @deprecated Use mw.util.addPortletLink instead.
  */
-mw.log.deprecate(
-    window,
-    'addPortletLink',
-    mw.util.addPortletLink.bind(mw.util),
-    'Use mw.util.addPortletLink() instead',
-);
+mw.log.deprecate(window, 'addPortletLink', addPortletLink, 'Use mw.util.addPortletLink() instead');
 
 /**
  * Extract a URL parameter from the current URL
