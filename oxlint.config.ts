@@ -28,6 +28,21 @@ export default defineConfig({
             },
         },
         {
+            // Windows editors may retain the old path casing after a case-only rename.
+            files: [
+                'src/gadgets/InPageEditN[Ee][Xx][Tt]/index.ts',
+                'tests/gadgets/InPageEditN[Ee][Xx][Tt].test.ts',
+            ],
+            rules: {
+                'no-underscore-dangle': ['warn', { allow: ['__IPE_MODULES__'] }],
+            },
+        },
+        {
+            // Preserve the official spelling of NEXT in the gadget ID.
+            files: ['tests/gadgets/InPageEditNEXT.test.ts'],
+            rules: { 'unicorn/filename-case': 'off' },
+        },
+        {
             files: ['src/**/*.js'],
             globals: {
                 $: 'readonly',

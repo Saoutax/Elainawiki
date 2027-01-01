@@ -13,7 +13,7 @@ gadgets = [
 [[sections]]
 section = "Edit"
 title = "编辑工具"
-gadgets = ["Wikiplus", "WikiplusHighlight", "CtrlS"]
+gadgets = ["Wikiplus", "WikiplusHighlight", "InPageEditNEXT", "CtrlS"]
 
 [[sections]]
 section = "Admin"

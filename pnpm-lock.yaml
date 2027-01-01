@@ -45,6 +45,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@inpageedit/core':
+        specifier: ^1.1.3
+        version: 1.1.3
       '@saoutax/config':
         specifier: ^0.2.0
         version: 0.2.0(oxfmt@0.83.0)(oxlint-tsgolint@7.0.2009)(oxlint@1.98.0(oxlint-tsgolint@7.0.2009))(typescript@7.0.2)
@@ -143,6 +146,9 @@ packages:
   '@babel/types@7.29.20':
     resolution: {integrity: sha512-Ba/6lOf3owPUZdMZL2e28M8VRCJ9MTC8Kni0sIdTAneihvp+frPRIuVDBMktmpx2Wpk74ZH7OYQ+SZq+KN58Kg==}
     engines: {node: '>=6.9.0'}
+
+  '@cordisjs/core@3.18.1':
+    resolution: {integrity: sha512-yRuATOamFxeD1ztE2L3o1SaHuT2zw5DTXijQYxt9azVNeILbvtomfGG6sLZegrynJO9XZbNvXbOlQ7LBJDOlAg==}
 
   '@esbuild/aix-ppc64@0.28.2':
     resolution: {integrity: sha512-XExcO+dvLKvVtNTibSTBej1NCAbaGhWn9Ww1ZPx80qsahhPFe/8jgWP0IchNe0F3HwkU7n8ejhH8bjonqht8mQ==}
@@ -320,6 +326,18 @@ packages:
 
   '@floating-ui/vue@1.0.6':
     resolution: {integrity: sha512-EdrOljjkpkkqZnrpqUcPoz9NvHxuTjUtSInh6GMv3+Mcy+giY2cE2pHh9rpacRcZ2eMSCxel9jWkWXTjLmY55w==}
+
+  '@inpageedit/core@1.1.3':
+    resolution: {integrity: sha512-+Pbpw2iZxfeUOUmdJHlq6b9p76ir3dIikzoZWyKoD6yH+TUm1S5BIwtCGa/+HeUaI79c75Gr0kdzjwH9qgTdqg==}
+
+  '@inpageedit/engine@1.1.3':
+    resolution: {integrity: sha512-XU4AY2b5ZLR03i0WnIgrDyr/miffdHXUlJDSfJHAq8Xl/IuwYL4wBQBW+zCFIbCDyySZcqC6/zJttjGFfk6mRg==}
+
+  '@inpageedit/logger@0.2.0':
+    resolution: {integrity: sha512-3eGnDt97nXDvMrrE3LnyWEwawvnWpHGR0F22yLF+bl4lTzFeTlDl0FjjoGkXsnvFONAgFaXQU708xNm9rCkqZg==}
+
+  '@inpageedit/modal@2.0.1':
+    resolution: {integrity: sha512-mSnqLUuiJYf+PgdvFNpIzQbwEYswDgcWjsEPM0e+QMMKzgjPOkFvtU7Vy0vSVpHpAXhEX5/tjKypDgqszzwGMw==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -852,6 +870,19 @@ packages:
   '@simple-git/argv-parser@3.1.3':
     resolution: {integrity: sha512-k1vjCmF04QXDnnLY3UXvck1TGzaPL1Ky9WSsX+2hh5YRKW7mmYjUMy1bItZTcfC5TJDx1TScIhRNk2HAOCyPPw==}
 
+  '@solidjs/signals@2.0.6':
+    resolution: {integrity: sha512-AY8ZIcCPLAuS0MBX0QhDUtZmrah6rvfqIoUYoepDhugQG2IcCJ/qLpmwl+6uilF9K6Rn4ZT1OMqtq1ucgqJ2Dg==}
+    engines: {node: '>=22.12.0'}
+
+  '@solidjs/web@2.0.6':
+    resolution: {integrity: sha512-UqhMQIU38ErYq4hGEVnGNzXCkr0I3uOJ4lSEtg2nnd4U9Zi7KkBoxrSZi38AZ1SlZSEKzrbCNcNqAF9BkeDPYQ==}
+    engines: {node: '>=22.12.0'}
+    peerDependencies:
+      solid-js: ^2.0.6
+
+  '@standard-schema/spec@1.1.0':
+    resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
+
   '@tailwindcss/node@4.3.5':
     resolution: {integrity: sha512-yT53FzV4ke0cr/BguDxhWMpm5MJu1O2muzk+tKw6lKHjODAsYArBbWwFbJiaksfzFv1tpkO9QHGzmfs1hJT66g==}
 
@@ -1245,6 +1276,9 @@ packages:
     resolution: {integrity: sha512-5IKcdX0nnYavi6G7TtOhwkYzyjfJlatbjMjuLSfE2kYT5pMDOilZ4OvMhi637CcDICTmz3wARPoyhqyX1Y+XvA==}
     engines: {node: ^14.18.0 || >=16.10.0}
 
+  cosmokit@1.8.1:
+    resolution: {integrity: sha512-PDBv4l90xZKrUsZ0vtoycgZpO/j4iFsqJXrAxsyBDsnQRI7ZMJXIjgDJsKNjd5L8jnVnnlrDCdhkFbTncgCVjQ==}
+
   csstype@3.2.4:
     resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
 
@@ -1334,6 +1368,10 @@ packages:
     peerDependenciesMeta:
       picomatch:
         optional: true
+
+  fexios@6.4.1:
+    resolution: {integrity: sha512-wV+mSc8UYgHm42El/8F0GCaaMVP6YIwNYaIjOHfgBt4Nm/sk6H2qp0mFBu1mRFEx/aheas2Wkj/wlqqIM4hlsQ==}
+    engines: {node: ^16.15.0 || >=18.0.0}
 
   follow-redirects@1.15.11:
     resolution: {integrity: sha512-deG2P0JfjrTxl50XGCDyfI97ZGVCxIpfKYmfyrQ54n5FO/0gfIES8C/Psl6kWVDolizcaaxZJnTS0QSMxvnsBQ==}
@@ -1716,12 +1754,29 @@ packages:
   scheduler@0.28.0:
     resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
 
+  schemastery@3.18.1:
+    resolution: {integrity: sha512-FwlkS3lKinY1/5L4QwobJWhttSZ2jlMb2tFt5KBNPOS7mYu6x91vXMN336HV5C6TLvpTZRmfV2pH3axcLwfkxw==}
+
+  seroval-plugins@1.9.4:
+    resolution: {integrity: sha512-+jArv9SjFOmQ8zs+43Hq4RJy4II6vp3y9/dgLOn6Ko2LxJZE5VBlDCL+CF/uQd+TOkckqLy+eXaIMuVRA6i3eA==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      seroval: ^1.8.0
+
+  seroval@1.9.13:
+    resolution: {integrity: sha512-ofc/9hivE0yv0cHSzapzvNUP+Ec/lzMzmeaUhagCtIAEbi2bLcOiEK4E7Zj3IBLVpuk3tLIZl5qc5BcB6yyjRw==}
+    engines: {node: '>=20'}
+
   simple-git@4.3.0:
     resolution: {integrity: sha512-/S0m9P14NxrmRWcf47f+17fX7DQpFiQDjR5OMUfOiKqy/W2FSBmioKSxJAfx1rmSXt6fxF9a1M/CKgqVnSC7ag==}
 
   smol-toml@1.9.1:
     resolution: {integrity: sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ==}
     engines: {node: '>= 18'}
+
+  solid-js@2.0.6:
+    resolution: {integrity: sha512-DhF2/EuNONgW5WLzfqnNC6mdCD5ubSjBZjnj1SW5/8U+B+pPRL6jg6pv82uJHRjtyOT05otgF1vzai9SHk6Lxg==}
+    engines: {node: '>=22.12.0'}
 
   source-map-js@1.3.0:
     resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
@@ -1968,6 +2023,9 @@ packages:
     engines: {node: '>=20.11'}
     hasBin: true
 
+  wiki-saikou@7.8.2:
+    resolution: {integrity: sha512-cbk7u8SxguwzJXby+LsBw94qOsyq07RmPC0K/U6eG1Ei2m4fqmIbcpXmC0tEr/i/puc1cmuY6i1RJETYw42MqA==}
+
   xml-name-validator@5.0.0:
     resolution: {integrity: sha512-EvGK8EJ3DhaHfbRlETOWAS5pO9MZITeauHKJyb8wyajUfQUenkIg2MvLDTZ4T/TgIcm3HU0TFBgWWboAZ30UHg==}
     engines: {node: '>=18'}
@@ -1994,6 +2052,10 @@ snapshots:
     dependencies:
       '@babel/helper-string-parser': 7.29.20
       '@babel/helper-validator-identifier': 7.29.20
+
+  '@cordisjs/core@3.18.1':
+    dependencies:
+      cosmokit: 1.8.1
 
   '@esbuild/aix-ppc64@0.28.2':
     optional: true
@@ -2094,6 +2156,25 @@ snapshots:
     transitivePeerDependencies:
       - '@vue/composition-api'
       - vue
+
+  '@inpageedit/core@1.1.3':
+    dependencies:
+      '@inpageedit/engine': 1.1.3
+      '@inpageedit/modal': 2.0.1
+      '@solidjs/web': 2.0.6(solid-js@2.0.6)
+      cosmokit: 1.8.1
+      solid-js: 2.0.6
+
+  '@inpageedit/engine@1.1.3':
+    dependencies:
+      '@cordisjs/core': 3.18.1
+      '@inpageedit/logger': 0.2.0
+      schemastery: 3.18.1
+      wiki-saikou: 7.8.2
+
+  '@inpageedit/logger@0.2.0': {}
+
+  '@inpageedit/modal@2.0.1': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -2372,6 +2453,17 @@ snapshots:
   '@simple-git/argv-parser@3.1.3':
     dependencies:
       '@simple-git/args-pathspec': 1.0.4
+
+  '@solidjs/signals@2.0.6': {}
+
+  '@solidjs/web@2.0.6(solid-js@2.0.6)':
+    dependencies:
+      csstype: 3.2.4
+      seroval: 1.9.13
+      seroval-plugins: 1.9.4(seroval@1.9.13)
+      solid-js: 2.0.6
+
+  '@standard-schema/spec@1.1.0': {}
 
   '@tailwindcss/node@4.3.5':
     dependencies:
@@ -2717,6 +2809,8 @@ snapshots:
 
   consola@3.4.2: {}
 
+  cosmokit@1.8.1: {}
+
   csstype@3.2.4: {}
 
   data-urls@8.0.0:
@@ -2810,6 +2904,8 @@ snapshots:
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
       picomatch: 4.0.7
+
+  fexios@6.4.1: {}
 
   follow-redirects@1.15.11: {}
 
@@ -3196,6 +3292,17 @@ snapshots:
 
   scheduler@0.28.0: {}
 
+  schemastery@3.18.1:
+    dependencies:
+      '@standard-schema/spec': 1.1.0
+      cosmokit: 1.8.1
+
+  seroval-plugins@1.9.4(seroval@1.9.13):
+    dependencies:
+      seroval: 1.9.13
+
+  seroval@1.9.13: {}
+
   simple-git@4.3.0:
     dependencies:
       '@kwsites/file-exists': 1.1.1
@@ -3207,6 +3314,12 @@ snapshots:
       - supports-color
 
   smol-toml@1.9.1: {}
+
+  solid-js@2.0.6:
+    dependencies:
+      '@solidjs/signals': 2.0.6
+      seroval: 1.9.13
+      seroval-plugins: 1.9.4(seroval@1.9.13)
 
   source-map-js@1.3.0: {}
 
@@ -3395,6 +3508,10 @@ snapshots:
       - '@noble/hashes'
 
   why-is-node-running@3.2.1: {}
+
+  wiki-saikou@7.8.2:
+    dependencies:
+      fexios: 6.4.1
 
   xml-name-validator@5.0.0: {}
 

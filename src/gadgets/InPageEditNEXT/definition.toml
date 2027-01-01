@@ -1,0 +1,6 @@
+rights = ["edit", "skipcaptcha"]
+
+[description]
+name = "[https://www.ipe.wiki/ InPageEdit NEXT]"
+external = true
+desc = "🚀 模块化、可扩展的 MediaWiki 超级增强插件"
