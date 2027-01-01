@@ -11,6 +11,7 @@ pnpm run check             # 一键执行提交前检查（自动格式化，不
 pnpm run validate          # 校验小工具定义、区块列表与源文件
 pnpm run build             # 校验并打包 JS/TS (Rolldown) 与 CSS (LightningCSS) 到 dist/
 pnpm run deploy --dry-run  # 构建并预览部署计划（无需凭据，不修改 Wiki）
+pnpm run deploy --audit    # 匿名只读核对部署记录、线上内容与构建产物
 pnpm run deploy            # 构建并增量部署到 Wiki（需 .env 凭据，支持 --no-build / --no-delete）
 pnpm run test              # 运行 Vitest 单元测试
 pnpm run typecheck         # TypeScript 类型检查 (tsc --noEmit)

@@ -33,6 +33,11 @@ const deployCommand = defineCommand({
         description: 'Build and deploy changed pages to the wiki',
     },
     args: {
+        audit: {
+            type: 'boolean',
+            default: false,
+            description: 'Check live pages and deployment state without editing the wiki',
+        },
         'dry-run': {
             type: 'boolean',
             default: false,
@@ -51,6 +56,7 @@ const deployCommand = defineCommand({
     },
     run: async ({ args }) => {
         await deploy({
+            audit: args.audit,
             dryRun: args['dry-run'],
             skipBuild: !args.build,
             allowDelete: args.delete,

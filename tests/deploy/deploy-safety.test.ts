@@ -65,6 +65,11 @@ vi.mock('mwn', () => ({
     },
 }));
 
+const manifest = {
+    version: 2,
+    deployment: { commit: 'a'.repeat(40), timestamp: new Date().toISOString(), status: 'complete' },
+    pages: {},
+} as const;
 const revision = (content: string, revid: number) => ({ revisions: [{ content, revid }] });
 const getClient = async () => {
     mocks.read.mockReset();
@@ -172,7 +177,7 @@ describe('guarded deployment edits', () => {
             .mockResolvedValueOnce(revision('{}', 42))
             .mockResolvedValueOnce(revision('{}', 43));
         const state = await client.fetchDeploymentState();
-        await expect(client.saveDeploymentState({}, 'test', state.revision)).rejects.toThrow(
+        await expect(client.saveDeploymentState(manifest, 'test', state.revision)).rejects.toThrow(
             'manifest changed',
         );
         expect(mocks.request).not.toHaveBeenCalled();
@@ -182,7 +187,7 @@ describe('guarded deployment edits', () => {
         const client = await getClient();
         mocks.read.mockResolvedValue(revision('{}', 42));
         const state = await client.fetchDeploymentState();
-        await client.saveDeploymentState({ [title]: sha256('new text') }, 'test', state.revision);
+        await client.saveDeploymentState(manifest, 'test', state.revision);
         expect(mocks.request).toHaveBeenCalledWith(
             expect.objectContaining({ baserevid: 42, nocreate: true }),
         );

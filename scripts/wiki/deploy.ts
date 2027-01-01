@@ -5,11 +5,14 @@ import { ZodError } from 'zod';
 import { buildAll } from '../bundler';
 import { HTML_PREFIX, MEDIAWIKI } from '../config/constants';
 import { DeployEnvSchema, formatZodError } from '../config/schemas';
+import { auditDeployment } from './audit';
 import { createWikiClient } from './client';
-import { diffDeploy, hashPages, loadDistArtifacts } from './diff';
+import { diffDeploy, hashPages, loadDistArtifacts, sha256 } from './diff';
 import { createGitSummaryResolver } from './git';
+import { type Manifest, stateHashes } from './state';
 
 export interface DeployOptions {
+    audit?: boolean | undefined;
     dryRun?: boolean | undefined;
     skipBuild?: boolean | undefined;
     allowDelete?: boolean | undefined;
@@ -46,6 +49,10 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
     const { pages, sourcePathsByTitle, contentModelsByTitle } = artifacts;
     const currentHashes = hashPages(pages);
 
+    if (options.audit) {
+        return auditDeployment(currentHashes, contentModelsByTitle);
+    }
+
     const envResult = DeployEnvSchema.safeParse({
         USERAGENT: process.env.USERAGENT,
         PASSWORD: process.env.PASSWORD,
@@ -68,10 +75,17 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
 
     const allowDelete = !options.skipBuild && (options.allowDelete ?? true);
     const client = await createWikiClient(envResult.data);
-    const { hashes: oldState, revision: stateRevision } = await client.fetchDeploymentState();
-    const { toUpdate, toDelete } = diffDeploy(oldState, currentHashes, allowDelete);
+    const state = await client.fetchDeploymentState();
+    const oldState = stateHashes(state);
+    const { toUpdate, toDelete: retired } = diffDeploy(oldState, currentHashes);
+    const toDelete = allowDelete ? retired : [];
+    const deferred = toDelete.length !== retired.length;
 
-    if (toUpdate.length === 0 && toDelete.length === 0) {
+    if (
+        toUpdate.length === 0 &&
+        toDelete.length === 0 &&
+        (state.deployment?.status === 'complete' || deferred || state.revision === undefined)
+    ) {
         consola.info('No changes detected, skipping deployment.');
         return;
     }
@@ -110,36 +124,64 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
         return;
     }
 
+    const git = simpleGit();
+    const commit = (await git.revparse(['HEAD'])).trim();
     if (process.env.GITHUB_ACTIONS === 'true') {
-        const git = simpleGit();
         requireCurrentMain(
             process.env.GITHUB_REF,
-            (await git.revparse(['HEAD'])).trim(),
+            commit,
             await git.listRemote(['--exit-code', 'origin', 'refs/heads/main']),
         );
     }
 
-    const nextState: Record<string, string> = { ...oldState };
+    const nextState = { ...state.pages };
     const headSummary = await gitResolver.getHeadSummary();
+    const persist = async (status: Manifest['deployment']['status']) =>
+        client.saveDeploymentState(
+            {
+                version: 2,
+                pages: nextState,
+                deployment: {
+                    commit,
+                    timestamp: new Date().toISOString(),
+                    status,
+                    runId: process.env.GITHUB_RUN_ID,
+                },
+            },
+            headSummary,
+            state.revision,
+        );
+    // Backfill legacy entries only after checking the actual live text.
+    const missingRevisions = Object.keys(nextState).filter(
+        title =>
+            nextState[title]?.revision === undefined &&
+            currentHashes[title]?.hash === oldState[title],
+    );
+    if (missingRevisions.length) {
+        for (const [title, current] of await client.readPages(missingRevisions)) {
+            const entry = nextState[title];
+            if (current && entry && sha256(current.content.trim()) === entry.hash) {
+                entry.revision = current.revision;
+            }
+        }
+    }
     const saveBatches = [
         saveTasks.filter(task => !task.contentModel && task.title !== MEDIAWIKI.gadgetsDefinition),
         saveTasks.filter(task => task.title === MEDIAWIKI.gadgetsDefinition),
         saveTasks.filter(task => task.contentModel === 'html'),
     ];
-    let saved = 0;
+
     for (const batch of saveBatches) {
         const result = await client.savePages(batch);
         for (const title of result.succeeded) {
             const entry = currentHashes[title];
             if (entry) {
-                nextState[title] = entry.hash;
+                nextState[title] = { hash: entry.hash, revision: result.revisions.get(title) };
             }
         }
-        saved += result.succeeded.length;
+
         if (result.failures.length > 0) {
-            if (saved > 0) {
-                await client.saveDeploymentState(nextState, headSummary, stateRevision);
-            }
+            await persist('partial');
             throw new Error(
                 `Deployment aborted after ${result.failures.length} save failure(s) (no pages were deleted):\n${result.failures.join('\n')}`,
             );
@@ -151,9 +193,7 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
         delete nextState[title];
     }
 
-    if (saved > 0 || deleteResult.succeeded.length > 0) {
-        await client.saveDeploymentState(nextState, headSummary, stateRevision);
-    }
+    await persist(deleteResult.failures.length || deferred ? 'partial' : 'complete');
 
     if (deleteResult.failures.length > 0) {
         throw new Error(

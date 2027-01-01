@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { MEDIAWIKI, WIKI_CONFIG } from '../config/constants';
 import type { DeployEnv } from '../config/schemas';
 import { type DeployUpdateItem, sha256 } from './diff';
+import { createReader, type WikiReader } from './reader';
+import { type Manifest, serializeState } from './state';
 
 export interface DeploySaveTask extends DeployUpdateItem {
     summary: string;
@@ -21,17 +23,13 @@ export interface BatchResult {
     failures: string[];
 }
 
-interface DeploymentState {
-    hashes: Record<string, string>;
-    revision: number | undefined;
-}
-
-export interface WikiClient {
-    fetchDeploymentState: () => Promise<DeploymentState>;
-    savePages: (items: DeploySaveTask[]) => Promise<BatchResult>;
+export interface WikiClient extends WikiReader {
+    savePages: (
+        items: DeploySaveTask[],
+    ) => Promise<BatchResult & { revisions: Map<string, number> }>;
     deletePages: (items: DeployDeleteTask[]) => Promise<BatchResult>;
     saveDeploymentState: (
-        state: Record<string, string>,
+        state: Manifest,
         summary: string,
         revision: number | undefined,
     ) => Promise<void>;
@@ -41,7 +39,22 @@ const DEFAULT_CONCURRENCY = 5;
 // Only generated descriptions can take over legacy wikitext on first publication.
 const descriptionTitle =
     /^MediaWiki:Gadget-(?!section-)[A-Za-z0-9_-]+(?:\/zh-(?:cn|hans|tw|hant|hk))?$/u;
-const EditSuccessSchema = z.object({ edit: z.object({ result: z.literal('Success') }) });
+export const canAdoptDescription = (
+    title: string,
+    content: string,
+    model: string | undefined,
+): boolean =>
+    model === 'wikitext' &&
+    descriptionTitle.test(title) &&
+    content.startsWith('{{Gadget|name=') &&
+    content.endsWith('}}');
+
+const EditSuccessSchema = z.object({
+    edit: z.object({
+        result: z.literal('Success'),
+        newrevid: z.number().int().positive().optional(),
+    }),
+});
 
 const runBounded = async <T extends { title: string }>(
     items: T[],
@@ -105,36 +118,8 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
         maxRetries: WIKI_CONFIG.maxRetries,
     });
 
-    const readCurrent = async (title: string) => {
-        const page = await bot.read(title, {
-            rvprop: ['ids', 'content', 'contentmodel'],
-            redirects: false,
-        });
-        if ('missing' in page) {
-            return undefined;
-        }
-        const revision = page.revisions?.[0];
-        if (revision?.revid === undefined || revision.content === undefined) {
-            throw new Error(
-                `Cannot verify the current revision of ${title}; manual review required.`,
-            );
-        }
-        return {
-            content: revision.content,
-            revision: revision.revid,
-            contentModel: revision.contentmodel,
-        };
-    };
-
-    const fetchDeploymentState = async (): Promise<DeploymentState> => {
-        const current = await readCurrent(MEDIAWIKI.deploymentState);
-        return {
-            hashes: current
-                ? z.record(z.string(), z.string()).parse(JSON.parse(current.content))
-                : {},
-            revision: current?.revision,
-        };
-    };
+    const reader = createReader(bot);
+    const { readCurrent } = reader;
 
     const guardedEdit = async (
         title: string,
@@ -142,7 +127,7 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
         summary: string,
         revision: number | undefined,
         contentModel?: 'html',
-    ): Promise<void> => {
+    ): Promise<number | undefined> => {
         const response = await bot.request({
             action: 'edit',
             title,
@@ -156,12 +141,15 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
                 : { nocreate: true, baserevid: revision }),
             ...(contentModel ? { contentmodel: contentModel } : {}),
         });
-        if (!EditSuccessSchema.safeParse(response).success) {
+        const parsed = EditSuccessSchema.safeParse(response);
+        if (!parsed.success) {
             throw new Error(`MediaWiki did not report a successful edit for ${title}.`);
         }
+        return parsed.data.edit.newrevid;
     };
 
-    const savePages = async (items: DeploySaveTask[]): Promise<BatchResult> => {
+    const savePages = async (items: DeploySaveTask[]) => {
+        const revisions = new Map<string, number>();
         const result = await runBounded(
             items,
             DEFAULT_CONCURRENCY,
@@ -175,16 +163,17 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
                     }
                     const liveHash = sha256(current.content.trim());
                     if (liveHash === sha256(content.trim())) {
+                        revisions.set(title, current.revision);
                         return;
                     }
-                    const adoptDescription =
-                        action === 'create' &&
-                        previousHash === undefined &&
-                        current.contentModel === 'wikitext' &&
-                        descriptionTitle.test(title) &&
-                        content.startsWith('{{Gadget|name=') &&
-                        content.endsWith('}}');
-                    if (liveHash !== previousHash && !adoptDescription) {
+                    if (
+                        liveHash !== previousHash &&
+                        !(
+                            action === 'create' &&
+                            previousHash === undefined &&
+                            canAdoptDescription(title, content, current.contentModel)
+                        )
+                    ) {
                         throw new Error(
                             'Current page differs from its deployed content; manual review required.',
                         );
@@ -192,10 +181,20 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
                 } else if (previousHash !== undefined) {
                     throw new Error('Previously deployed page is missing; manual review required.');
                 }
-                await guardedEdit(title, content, summary, current?.revision, contentModel);
+                const revision = await guardedEdit(
+                    title,
+                    content,
+                    summary,
+                    current?.revision,
+                    contentModel,
+                );
+                if (revision !== undefined) {
+                    revisions.set(title, revision);
+                }
             },
         );
         return {
+            revisions,
             succeeded: result.succeeded,
             failures: result.failures.map(msg => `save ${msg}`),
         };
@@ -242,18 +241,18 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
     };
 
     const saveDeploymentState = async (
-        state: Record<string, string>,
+        state: Manifest,
         summary: string,
         revision: number | undefined,
     ): Promise<void> => {
         if ((await readCurrent(MEDIAWIKI.deploymentState))?.revision !== revision) {
             throw new Error('Deployment manifest changed; review the live state before retrying.');
         }
-        await guardedEdit(MEDIAWIKI.deploymentState, JSON.stringify(state), summary, revision);
+        await guardedEdit(MEDIAWIKI.deploymentState, serializeState(state), summary, revision);
     };
 
     return {
-        fetchDeploymentState,
+        ...reader,
         savePages,
         deletePages,
         saveDeploymentState,
