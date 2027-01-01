@@ -38,11 +38,6 @@ export default defineConfig({
             },
         },
         {
-            // Preserve the official spelling of NEXT in the gadget ID.
-            files: ['tests/gadgets/InPageEditNEXT.test.ts'],
-            rules: { 'unicorn/filename-case': 'off' },
-        },
-        {
             files: ['src/**/*.js'],
             globals: {
                 $: 'readonly',

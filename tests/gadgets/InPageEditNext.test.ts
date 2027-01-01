@@ -14,7 +14,7 @@ it('queues the official registry mirror before loading InPageEdit NEXT', async (
     vi.stubGlobal('window', { __IPE_MODULES__: modules });
     vi.stubGlobal('document', { body: { append }, createElement: (tag: string) => ({ tag }) });
     try {
-        await import('../../src/gadgets/InPageEditNEXT/index');
+        await import('../../src/gadgets/InPageEditNext/index');
         expect(append).toHaveBeenCalledWith({
             tag: 'script',
             type: 'module',
