@@ -12,6 +12,16 @@ export const GadgetMessageSchema = z
     })
     .strict();
 
+const descriptionText = z
+    .object({
+        name: messageText,
+        desc: messageText.optional(),
+        warn: messageText.optional(),
+        remind: messageText.optional(),
+    })
+    .strict();
+const override = descriptionText.partial().optional();
+
 export type GadgetMessage = z.infer<typeof GadgetMessageSchema>;
 
 /**
@@ -20,7 +30,17 @@ export type GadgetMessage = z.infer<typeof GadgetMessageSchema>;
  */
 export const GadgetDefinitionSchema = z
     .object({
-        description: GadgetMessageSchema.optional(),
+        description: descriptionText
+            .extend({
+                external: z.boolean().optional(),
+                doc: messageText.optional(),
+                main: override,
+                'zh-hans': override,
+                'zh-tw': override,
+                'zh-hant': override,
+                'zh-hk': override,
+            })
+            .optional(),
         ResourceLoader: z.boolean().default(true),
         hidden: z.boolean().default(false),
         default: z.boolean().default(false),
@@ -61,7 +81,7 @@ export const GadgetListSchema = z
             z
                 .object({
                     section: z.string().regex(/^[a-zA-Z0-9_-]+$/u),
-                    title: GadgetMessageSchema,
+                    title: messageText,
                     gadgets: z.array(z.string().min(1)).min(1),
                 })
                 .strict(),
@@ -85,7 +105,7 @@ export type DeployEnv = z.infer<typeof DeployEnvSchema>;
 export interface GadgetSetting {
     name: string;
     dirPath: string;
-    description?: GadgetMessage | undefined;
+    description?: GadgetDefinition['description'];
     config: GadgetConfig;
     enable: boolean;
     files: string[];

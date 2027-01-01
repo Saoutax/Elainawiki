@@ -7,6 +7,12 @@ export default defineConfig({
     overrides: [
         ...(oxlintConfig.overrides ?? []),
         {
+            files: ['tests/gadgets/[A-Z]*.test.ts'],
+            rules: {
+                'unicorn/filename-case': ['error', { case: 'pascalCase' }],
+            },
+        },
+        {
             files: ['src/**'],
             rules: {
                 'unicorn/filename-case': 'off',

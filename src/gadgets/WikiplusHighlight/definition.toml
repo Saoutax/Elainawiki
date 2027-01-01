@@ -1,0 +1,6 @@
+rights = ["edit"]
+
+[description]
+name = "Wikiplus代码高亮"
+external = true
+desc = "由{{moe|User:Bhsd|Bhsd}}开发。"

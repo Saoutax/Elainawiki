@@ -1,7 +1,0 @@
-default = true
-rights = ["rollback"]
-package = true
-dependencies = ["vue", "@wikimedia/codex", "mediawiki.api", "ext.gadget.site-lib"]
-
-[description]
-zh-cn = "{{Gadget|name=自定义回退摘要|default=1|desc=回退时使用自定义摘要}}"

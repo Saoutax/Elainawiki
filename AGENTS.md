@@ -36,8 +36,9 @@ dist/                     # 构建产物（git 忽略）
 
 ## 小工具界面文字
 
-- 在各小工具的 `definition.toml` 末尾添加 `[description]`，在分区列表的每个 `[[sections]]` 下填写 `[sections.title]`。表内以 `zh-cn` 保存非空 Wikitext 原文。
-- 构建时离线生成主页面和五个变体。主页面（`main`）、`zh-hans` 默认使用原文，`zh-tw` 和 `zh-hk` 由 OpenCC 转换，`zh-hant` 跟随最终的 `zh-tw`。以对应键填写完整文字可单独覆写。项目词典位于 `scripts/gadgets/messages.ts`。复杂标记请核对 `dist/messages/` 中的转换结果。
+- 在各小工具的 `definition.toml` 末尾添加 `[description]`，必填 `name`，按需填写 `desc`、`warn`、`remind`。这些字段默认为简体中文 Wikitext。仅在需要覆写时添加如 `[description.zh-tw]` 的子表，只填写有差异的字段。构建自动组装 `{{Gadget}}`，从顶层 `default` 推导默认开启标记。`external` 为布尔值，`doc` 为不转换的链接目标。
+- 在分区列表的每个 `[[sections]]` 下直接填写非空简体中文标题，例如 `title = "用户工具"`。
+- 构建时离线生成主页面和五个变体。主页面（`main`）、`zh-hans` 默认使用原文，`zh-tw` 和 `zh-hk` 由 OpenCC 转换，`zh-hant` 跟随最终的 `zh-tw`。小工具说明可按字段覆写。项目词典位于 `scripts/gadgets/messages.ts`。复杂标记请核对 `dist/messages/` 中的转换结果。
 - 消息独立部署到 `MediaWiki:Gadget-名称` 和 `MediaWiki:Gadget-section-分区名`，不加入 ResourceLoader 文件列表。停用或移除小工具（或移除可选的说明表）会使对应说明和变体进入删除计划。分区标题仅在移除分区时清理。只删除已纳管且未发生冲突的页面，`--no-delete` 和 `--no-build` 禁止删除。
 
 ## 关键约定
@@ -47,7 +48,8 @@ dist/                     # 构建产物（git 忽略）
 - **代码风格**（由 `oxlint` / `oxfmt` 强制检查）：
     - 使用函数表达式（`const fn = () => ...`），不用 `function` 声明。
     - 对象类型优先使用 `interface`；类型导入使用内联 `type`（`import { type Foo } from '...'`）；简单数组用 `T[]`。
-    - `scripts/` 与 `tests/` 文件名使用 kebab-case（`src/` 遵循 MediaWiki 命名除外）。
+    - 小工具目录和 ID 使用 PascalCase。单个小工具的测试按 `tests/gadgets/<ID>[.<功能>].test.ts` 命名，例如 `Popups.targets.test.ts`。
+    - 构建和部署测试分别放在 `tests/build/` 和 `tests/deploy/`。`scripts/`、跨小工具测试及其他测试文件名使用 kebab-case。
 - **Git 提交规范**：必须使用**英文约定式提交（Conventional Commits）**，格式为 `<type>(<scope>): <subject>`（如 `feat(gadget): add ...`、`fix(deploy): ...`、`chore: ...`）。
 
 ## 变更验证

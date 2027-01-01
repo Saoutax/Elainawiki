@@ -6,8 +6,8 @@ const files = new Map([
     ['/vue.js', 'node_modules/vue/dist/vue.runtime.global.prod.js'],
     ['/codex.js', 'node_modules/@wikimedia/codex/dist/codex.umd.cjs'],
     ['/codex.css', 'node_modules/@wikimedia/codex/dist/codex.style.css'],
-    ['/popups.js', 'dist/gadgets/popups/Gadget-popups.js'],
-    ['/popups.css', 'dist/gadgets/popups/Gadget-popups.css'],
+    ['/popups.js', 'dist/gadgets/Popups/Gadget-Popups.js'],
+    ['/popups.css', 'dist/gadgets/Popups/Gadget-Popups.css'],
 ]);
 createServer(async (req, res) => {
     const path = files.get(req.url);

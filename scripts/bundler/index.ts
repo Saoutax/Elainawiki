@@ -4,7 +4,7 @@ import process from 'node:process';
 import { consola } from 'consola';
 import { HTML_PREFIX, MEDIAWIKI, PATHS } from '../config/constants';
 import { resolveGadgetBuildPlan } from '../gadgets/loader';
-import { renderMessage } from '../gadgets/messages';
+import { renderDescription, renderMessage } from '../gadgets/messages';
 import { collectHtmlEntries, renderHtmlPage } from '../html/render';
 import { publishBuild } from './publish';
 import { bundleScript } from './script';
@@ -167,15 +167,15 @@ export const planBuild = async (): Promise<{
     const messages = [
         ...sections.map(({ section, title }) => ({
             name: `section-${section}`,
-            message: title,
+            message: renderMessage({ 'zh-cn': title }),
             source: 'src/gadgets/Gadgets-definition-list.toml',
         })),
-        ...enabledGadgets.flatMap(({ name, description, dirPath }) =>
+        ...enabledGadgets.flatMap(({ name, description, dirPath, config }) =>
             description
                 ? [
                       {
                           name,
-                          message: description,
+                          message: renderDescription(description, config.default),
                           source: toRepoRelative(join(dirPath, 'definition.toml')),
                       },
                   ]
@@ -183,7 +183,7 @@ export const planBuild = async (): Promise<{
         ),
     ];
     const messageTasks: MessageTask[] = messages.flatMap(({ name, message, source }) =>
-        Object.entries(renderMessage(message)).map(([variant, content]): MessageTask => ({
+        Object.entries(message).map(([variant, content]): MessageTask => ({
             kind: 'message',
             pageTitle: `${MEDIAWIKI.prefix}Gadget-${name}${variant === 'main' ? '' : `/${variant}`}`,
             relOutFile: join('messages', `Gadget-${name}`, `${variant}.wiki`),

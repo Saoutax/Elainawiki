@@ -1,4 +1,6 @@
 rights = ["edit"]
 
 [description]
-zh-cn = "{{Gadget|name=Wikiplus|external=1|desc=快速编辑小工具}}"
+name = "Wikiplus"
+external = true
+desc = "快速编辑小工具"

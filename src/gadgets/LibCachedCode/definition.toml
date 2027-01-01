@@ -1,0 +1,6 @@
+hidden = true
+dependencies = ["ext.gadget.LocalObjectStorage"]
+
+[description]
+name = "CachedCode"
+desc = "代码缓存"

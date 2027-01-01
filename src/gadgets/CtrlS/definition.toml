@@ -3,4 +3,4 @@ actions = ["edit", "submit"]
 rights = ["edit"]
 
 [description]
-zh-cn = "{{Gadget|name=编辑时使用{{keypress|Ctrl|S}}快速保存|default=1}}"
+name = "编辑时使用{{keypress|Ctrl|S}}快速保存"

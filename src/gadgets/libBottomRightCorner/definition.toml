@@ -1,4 +1,0 @@
-hidden = true
-
-[description]
-zh-cn = "{{Gadget|name=右下按钮|desc=提供全局<code>insertToBottomRightCorner</code>方法，以在右下角添加按钮。}}"

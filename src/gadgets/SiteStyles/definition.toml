@@ -3,4 +3,5 @@ default = true
 type = "styles"
 
 [description]
-zh-cn = "{{Gadget|name=全站CSS样式|default=1|external=1}}"
+name = "全站CSS样式"
+external = true

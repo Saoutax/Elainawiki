@@ -1,4 +1,0 @@
-dependencies = ["user.options", "ext.gadget.libBottomRightCorner", "ext.gadget.site-lib"]
-
-[description]
-zh-cn = "{{Gadget|name=半隐黑幕|desc=在页面右下角添加按钮，切换黑幕和彩幕的透明度。}}"

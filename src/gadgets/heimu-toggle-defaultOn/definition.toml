@@ -1,4 +1,0 @@
-dependencies = ["ext.gadget.heimu-toggle"]
-
-[description]
-zh-cn = "{{Gadget|name=默认半隐黑幕|desc=打开页面时自动将黑幕和彩幕设为半透明。}}"

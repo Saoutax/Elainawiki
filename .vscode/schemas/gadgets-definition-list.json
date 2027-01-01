@@ -27,41 +27,9 @@
             "uniqueItems": true
           },
           "title": {
-            "type": "object",
-            "required": ["zh-cn"],
-            "additionalProperties": false,
-            "properties": {
-              "zh-cn": {
-                "type": "string",
-                "pattern": "\\S",
-                "description": "中文原文"
-              },
-              "main": {
-                "type": "string",
-                "pattern": "\\S",
-                "description": "覆写主页面"
-              },
-              "zh-hans": {
-                "type": "string",
-                "pattern": "\\S",
-                "description": "覆写 zh-hans"
-              },
-              "zh-tw": {
-                "type": "string",
-                "pattern": "\\S",
-                "description": "覆写 zh-tw"
-              },
-              "zh-hant": {
-                "type": "string",
-                "pattern": "\\S",
-                "description": "覆写 zh-hant"
-              },
-              "zh-hk": {
-                "type": "string",
-                "pattern": "\\S",
-                "description": "覆写 zh-hk"
-              }
-            }
+            "type": "string",
+            "pattern": "\\S",
+            "description": "分区标题，默认为简体中文"
           }
         },
         "required": ["section", "gadgets", "title"],

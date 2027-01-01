@@ -1,0 +1,17 @@
+actions = ["view"]
+namespaces = [8]
+contentModels = ["wikitext"]
+rights = ["edit", "editinterface"]
+package = true
+dependencies = [
+    "vue",
+    "@wikimedia/codex",
+    "mediawiki.api",
+    "ext.gadget.SiteLib",
+    "ext.gadget.LibCachedCode",
+]
+
+[description]
+name = "自动繁简转换"
+external = true
+desc = "自动同步界面消息的繁简转换。"

@@ -151,38 +151,47 @@
     },
     "description": {
       "type": "object",
-      "required": ["zh-cn"],
+      "title": "小工具说明",
       "additionalProperties": false,
+      "required": ["name"],
       "properties": {
-        "zh-cn": {
+        "name": {
           "type": "string",
-          "pattern": "\\S",
-          "description": "中文原文"
+          "pattern": "\\S"
+        },
+        "external": {
+          "type": "boolean"
+        },
+        "doc": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "desc": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "warn": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "remind": {
+          "type": "string",
+          "pattern": "\\S"
         },
         "main": {
-          "type": "string",
-          "pattern": "\\S",
-          "description": "覆写主页面"
+          "$ref": "#/definitions/override"
         },
         "zh-hans": {
-          "type": "string",
-          "pattern": "\\S",
-          "description": "覆写 zh-hans"
+          "$ref": "#/definitions/override"
         },
         "zh-tw": {
-          "type": "string",
-          "pattern": "\\S",
-          "description": "覆写 zh-tw"
+          "$ref": "#/definitions/override"
         },
         "zh-hant": {
-          "type": "string",
-          "pattern": "\\S",
-          "description": "覆写 zh-hant"
+          "$ref": "#/definitions/override"
         },
         "zh-hk": {
-          "type": "string",
-          "pattern": "\\S",
-          "description": "覆写 zh-hk"
+          "$ref": "#/definitions/override"
         }
       }
     }
@@ -192,5 +201,29 @@
     {
       "rights": ["rollback"]
     }
-  ]
+  ],
+  "definitions": {
+    "override": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "desc": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "warn": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "remind": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      }
+    }
+  }
 }

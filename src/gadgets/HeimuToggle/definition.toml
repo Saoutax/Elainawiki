@@ -1,0 +1,5 @@
+dependencies = ["user.options", "ext.gadget.LibBottomRightCorner", "ext.gadget.SiteLib"]
+
+[description]
+name = "半隐黑幕"
+desc = "在页面右下角添加按钮，切换黑幕和彩幕的透明度。"

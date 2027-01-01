@@ -3,5 +3,4 @@ actions = ["delete"]
 rights = ["delete"]
 
 [description]
-zh-cn = "{{Gadget|name=清除默认删除理由|default=1}}"
-zh-tw = "{{Gadget|name=清除默認刪除理由|default=1}}"
+name = "清除默认删除理由"

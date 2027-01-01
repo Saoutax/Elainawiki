@@ -1,0 +1,4 @@
+type = "styles"
+
+[description]
+name = "标记跨wiki和消歧义链接"
