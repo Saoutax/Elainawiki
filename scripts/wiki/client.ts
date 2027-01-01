@@ -38,6 +38,9 @@ export interface WikiClient {
 }
 
 const DEFAULT_CONCURRENCY = 5;
+// Only generated descriptions can take over legacy wikitext on first publication.
+const descriptionTitle =
+    /^MediaWiki:Gadget-(?!section-)[A-Za-z0-9_-]+(?:\/zh-(?:cn|hans|tw|hant|hk))?$/u;
 const EditSuccessSchema = z.object({ edit: z.object({ result: z.literal('Success') }) });
 
 const runBounded = async <T extends { title: string }>(
@@ -162,7 +165,7 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
         const result = await runBounded(
             items,
             DEFAULT_CONCURRENCY,
-            async ({ title, content, summary, previousHash, contentModel }) => {
+            async ({ title, content, summary, previousHash, contentModel, action }) => {
                 const current = await readCurrent(title);
                 if (current) {
                     if (contentModel && current.contentModel !== contentModel) {
@@ -174,7 +177,14 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
                     if (liveHash === sha256(content.trim())) {
                         return;
                     }
-                    if (liveHash !== previousHash) {
+                    const adoptDescription =
+                        action === 'create' &&
+                        previousHash === undefined &&
+                        current.contentModel === 'wikitext' &&
+                        descriptionTitle.test(title) &&
+                        content.startsWith('{{Gadget|name=') &&
+                        content.endsWith('}}');
+                    if (liveHash !== previousHash && !adoptDescription) {
                         throw new Error(
                             'Current page differs from its deployed content; manual review required.',
                         );

@@ -76,6 +76,54 @@ describe('guarded deployment edits', () => {
     const title = 'MediaWiki:Gadget-A.js';
     const task = { title, content: 'new text', action: 'update' as const, summary: 'test' };
 
+    it.each(['', '/zh-cn', '/zh-hans', '/zh-tw', '/zh-hant', '/zh-hk'])(
+        'adopts an untracked description%s against the revision just read',
+        async suffix => {
+            const client = await getClient();
+            const page = `MediaWiki:Gadget-HeimuToggle${suffix}`;
+            const item = {
+                ...task,
+                title: page,
+                action: 'create' as const,
+                content: '{{Gadget|name=黑幕}}',
+            };
+            mocks.read.mockResolvedValue({
+                revisions: [{ content: 'legacy', revid: 8, contentmodel: 'wikitext' }],
+            });
+            expect((await client.savePages([item])).succeeded).toEqual([page]);
+            expect(mocks.request).toHaveBeenCalledWith(
+                expect.objectContaining({ title: page, baserevid: 8, nocreate: true }),
+            );
+            expect(
+                (
+                    await client.savePages([
+                        { ...item, action: 'update', previousHash: sha256('tracked') },
+                    ])
+                ).failures,
+            ).toHaveLength(1);
+            expect(mocks.request).toHaveBeenCalledTimes(1);
+        },
+    );
+
+    it.each([
+        ['Gadget-A.js', 'wikitext'],
+        ['Gadget-A.css', 'wikitext'],
+        ['Gadget-section-User', 'wikitext'],
+        ['Gadget-A/doc', 'wikitext'],
+        ['Gadget-A', 'javascript'],
+        ['Gadgets-definition', 'wikitext'],
+    ])('rejects untracked %s with model %s', async (name, contentmodel) => {
+        const client = await getClient();
+        mocks.read.mockResolvedValueOnce({
+            revisions: [{ content: 'legacy', revid: 8, contentmodel }],
+        });
+        const result = await client.savePages([
+            { ...task, title: `MediaWiki:${name}`, action: 'create', content: '{{Gadget|name=A}}' },
+        ]);
+        expect(result.failures).toHaveLength(1);
+        expect(mocks.request).not.toHaveBeenCalled();
+    });
+
     it('uses the last-read revision when publishing a normal tracked update', async () => {
         const client = await getClient();
         mocks.read.mockResolvedValueOnce(revision('old text', 7));
