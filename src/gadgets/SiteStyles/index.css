@@ -58,7 +58,13 @@
         :not(
             .new,
             .mw-selflink,
-            .extiw,
+            .mw-file-description,
+            .image,
+            .mw-ui-button,
+            [role='button'],
+            nav *,
+            .navbox *,
+            sup *,
             .mw-disambig,
             .cdx-button,
             .oo-ui-buttonElement-button,
@@ -68,13 +74,19 @@
         )
     ) {
     &:link {
-        color: var(--elaina-accent);
+        color: light-dark(#995078, #f3a8ce);
     }
     &:visited {
-        color: var(--elaina-visited);
+        color: light-dark(#79578f, #cbb1ed);
     }
-    &:hover {
-        color: var(--elaina-accent-hover);
+    &:where(p *, li *, dd *, dt *) {
+        text-decoration: underline 1px color-mix(in srgb, currentColor 40%, transparent);
+        text-underline-offset: 0.18em;
+    }
+    &:hover,
+    &:focus-visible {
+        color: light-dark(#b34378, #ffc9e3);
+        text-decoration-color: currentColor;
     }
     &:active {
         color: var(--elaina-accent-active);
