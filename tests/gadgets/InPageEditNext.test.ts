@@ -1,15 +1,17 @@
 import { expect, it, vi } from 'vitest';
 
-it('queues the official registry mirror before loading InPageEdit NEXT', async () => {
+it('disables analytics and queues the official registry mirror before loading InPageEdit NEXT', async () => {
     const existing = vi.fn<() => void>();
 
     const setDefaults = vi.fn<(scope: string, defaults: { registryMirror: string }) => void>();
-    const modules: Array<(context: { preferences: { setDefaults: typeof setDefaults } }) => void> =
-        [existing];
+    const lock = vi.fn<(scope: string, values: { analytics: boolean }) => void>();
+    const preferences = { lock, setDefaults };
+    const modules: Array<(context: { preferences: typeof preferences }) => void> = [existing];
     const append = vi.fn<(script: HTMLScriptElement) => void>(() => {
         expect(modules).toHaveLength(2);
         expect(modules[0]).toBe(existing);
-        modules[1]?.({ preferences: { setDefaults } });
+        modules[1]?.({ preferences });
+        expect(lock).toHaveBeenCalledWith('loader', { analytics: false });
     });
     vi.stubGlobal('window', { __IPE_MODULES__: modules });
     vi.stubGlobal('document', { body: { append }, createElement: (tag: string) => ({ tag }) });
