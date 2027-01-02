@@ -1,6 +1,6 @@
 import type { PortletLinkOptions } from 'types-mediawiki/mw/util';
 
-// Older user scripts still call the global alias with positional arguments.
+// Use positional arguments for universal compatibility with MediaWiki < 1.47 and 1.47+.
 const addPortletLink = (
     portletId: string,
     ...args:
@@ -14,11 +14,25 @@ const addPortletLink = (
               nextnode?: PortletLinkOptions['nextnode'],
           ]
 ): HTMLLIElement | null => {
-    if (args.length === 1) {
-        return mw.util.addPortletLink(portletId, args[0]);
-    }
-    const [href, text, id, tooltip, accesskey, nextnode] = args;
-    return mw.util.addPortletLink(portletId, { href, text, id, tooltip, accesskey, nextnode });
+    const [href, text, id, tooltip, accesskey, nextnode] =
+        args.length === 1
+            ? [
+                  args[0].href,
+                  args[0].text,
+                  args[0].id,
+                  args[0].tooltip,
+                  args[0].accesskey,
+                  args[0].nextnode,
+              ]
+            : args;
+    // oxlint-disable-next-line typescript/no-deprecated -- Positional signature works on both MW < 1.47 and 1.47+.
+    return mw.util.addPortletLink(portletId, href, text, id, tooltip, accesskey, nextnode);
+};
+
+const injectScriptLazily = async (url: string, ready?: () => void): Promise<void> => {
+    await mw.loader.using('ext.gadget.LibCachedCode');
+    await libCachedCode.injectCachedCode(url, 'script');
+    ready?.();
 };
 
 declare global {
@@ -33,7 +47,7 @@ declare global {
         getURLParamValue?: typeof mw.util.getParamValue;
         hasClass?: (element: JQuery.Selector | HTMLElement | JQuery, className: string) => boolean;
         importScriptCallback?: (page: string, ready?: () => void) => Promise<void>;
-        importScriptURICallback?: (page: string, ready?: () => void) => Promise<void>;
+        importScriptURICallback?: (url: string, ready?: () => void) => Promise<void>;
     }
 }
 
@@ -128,32 +142,29 @@ mw.log.deprecate(
     window,
     'importScriptCallback',
     (page: string, ready?: () => void) =>
-        libCachedCode
-            .injectCachedCode(
-                `${mw.config.get('wgServer')}${mw.config.get('wgScript')}?title=${mw.util.wikiUrlencode(page)}&action=raw&ctype=text/javascript`,
-                'script',
-            )
-            .then(ready),
-    'Use `await libCachedCode.injectCachedCode(page, "script")` instead',
+        injectScriptLazily(
+            `${mw.config.get('wgServer')}${mw.config.get('wgScript')}?title=${mw.util.wikiUrlencode(page)}&action=raw&ctype=text/javascript`,
+            ready,
+        ),
+    'Use `mw.loader.load(url)` or `await libCachedCode.injectCachedCode(url, "script")` instead',
 );
 
 mw.log.deprecate(
     window,
     'importScriptURICallback',
-    (page: string, ready?: () => void) =>
-        libCachedCode.injectCachedCode(page, 'script').then(ready),
-    'Use `await libCachedCode.injectCachedCode(page, "script")` instead',
+    (url: string, ready?: () => void) => injectScriptLazily(url, ready),
+    'Use `await libCachedCode.injectCachedCode(url, "script")` instead',
 );
 
 window.libPrefixNumber = (num: number | string, length = 2): string =>
     `${num}`.padStart(length, '0');
 
-const { wgNamespaceNumber, wgNamespaceIds } = mw.config.get([
-    'wgNamespaceNumber',
-    'wgNamespaceIds',
-]);
-
 window.libGetPageNames = (): LibPageNames => {
+    const { wgNamespaceNumber, wgNamespaceIds, wgPageName } = mw.config.get([
+        'wgNamespaceNumber',
+        'wgNamespaceIds',
+        'wgPageName',
+    ]);
     const result: LibPageNames = {
         talkPage: false,
         basePageName: false,
@@ -173,7 +184,7 @@ window.libGetPageNames = (): LibPageNames => {
     if (ns.length === 0) {
         return result;
     }
-    let page = mw.config.get('wgPageName');
+    let page = wgPageName;
     const pageToLowerCase = page.toLowerCase();
     for (const n of ns) {
         const nsPrefix = `${n.toLowerCase()}:`;

@@ -1,6 +1,6 @@
 hidden = true
-dependencies = ["mediawiki.util", "ext.gadget.LibCachedCode"]
+dependencies = ["mediawiki.util"]
 
 [description]
 name = "全站支持库"
-desc = "语言：wgULS & wgUVS & wgUXS，全局引用：mw.util.addPortletLink => window.addPortletLink & mw.util.getParamValue => window.getParamValue & $(''element'').hasClass(''className'') => window.hasClass(''element'', ''className'') & importScriptCallback => jQuery.ajax"
+desc = "语言：wgULS & wgUVS & wgUXS，全局引用：mw.util.addPortletLink => window.addPortletLink & mw.util.getParamValue => window.getURLParamValue & $(''element'').hasClass(''className'') => window.hasClass(''element'', ''className'') & importScriptCallback => libCachedCode"

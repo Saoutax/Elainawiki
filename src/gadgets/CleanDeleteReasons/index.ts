@@ -1,5 +1,8 @@
 $(() => {
     if (mw.config.get('wgAction') === 'delete') {
-        $('#wpReason input').val('');
+        const $reason = $('#wpReason input');
+        if ($reason.length > 0) {
+            $reason.val('').trigger('input').trigger('change');
+        }
     }
 });

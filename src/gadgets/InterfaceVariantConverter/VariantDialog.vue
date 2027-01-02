@@ -13,6 +13,49 @@ import type { AivcConfig } from './index';
 import { prepareVariantSave } from './variant-save';
 import { escapeWikitext, extractParsedStar, REGEXP, restoreWikitext } from './wikitext';
 
+const OPENCC_URL = 'https://fastly.jsdelivr.net/npm/opencc-js@1.4.2/dist/umd/full.js';
+const OPENCC_INTEGRITY = 'sha384-cKTJQkVHLwFA1XQATuNYZWw3nqczFzkXaVXvA0RLP8DmLDj33hR0ec2v4BNkJeFN';
+
+const OPENCC_LOCALES: Record<string, string | undefined> = {
+    'zh-hans': 'cn',
+    'zh-cn': 'cn',
+    'zh-sg': 'cn',
+    'zh-my': 'cn',
+    'zh-hant': 't',
+    'zh-tw': 'twp',
+    'zh-hk': 'hk',
+    'zh-mo': 'hk',
+};
+
+let openccPromise: Promise<void> | undefined;
+
+const loadOpenCC = (): Promise<void> => {
+    if (window.OpenCC) {
+        return Promise.resolve();
+    }
+    if (openccPromise) {
+        return openccPromise;
+    }
+    openccPromise = new Promise<void>((resolve, reject) => {
+        const script = Object.assign(document.createElement('script'), {
+            src: OPENCC_URL,
+            integrity: OPENCC_INTEGRITY,
+            crossOrigin: 'anonymous',
+        });
+        script.addEventListener('load', () => resolve(), { once: true });
+        script.addEventListener(
+            'error',
+            () => {
+                openccPromise = undefined;
+                reject(new Error('Failed to load OpenCC'));
+            },
+            { once: true },
+        );
+        document.head.append(script);
+    });
+    return openccPromise;
+};
+
 const props = defineProps<{
     open: boolean;
     config: AivcConfig;
@@ -45,6 +88,7 @@ const readOnly = ref(false);
 const quickDiff = ref(window.InPageEdit?.quickDiff);
 const variants = ref<Array<{ variant: string; text: string; dependent: string[] }>>([]);
 let savePreview: Awaited<ReturnType<typeof prepareVariantSave>> | undefined;
+let totalTargets = 0;
 
 watch(
     () => props.open,
@@ -84,16 +128,16 @@ const variantPage = (variant: string): string =>
     variant === '(main)' ? props.basepage : `${props.basepage}/${variant}`;
 
 const applyOpenCC = (text: string, variant: string): string => {
+    const occVariant = OPENCC_LOCALES[variant.toLowerCase()];
+    if (!occVariant || !window.OpenCC) {
+        return text;
+    }
     const mappings: string[] = [];
     let t = text.replace(
         REGEXP.noOCC,
         (_, c: string) => `<!--noOCC-->${mappings.push(c) - 1}<!--/noOCC-->`,
     );
-    const occVariant = variant
-        .replace('hans', 'cn')
-        .replace(/zh-(?:han)?/, '')
-        .replace('tw', 'twp');
-    t = window.OpenCC!.Converter({ from: occVariant, to: occVariant })(t);
+    t = window.OpenCC.Converter({ from: occVariant, to: occVariant })(t);
     return t.replace(
         REGEXP.noOCC,
         (_, i: string) => `<!--noOCC-->${mappings[Number(i)] ?? ''}<!--/noOCC-->`,
@@ -101,23 +145,43 @@ const applyOpenCC = (text: string, variant: string): string => {
 };
 
 const generate = async () => {
-    const main = mainVariants.value.split(';');
+    const main = mainVariants.value
+        .split(';')
+        .map(v => v.trim())
+        .filter(Boolean);
+    if (main.length === 0) {
+        throw new Error(msg('请至少指定一个主要变体', '請至少指定一個主要變體'));
+    }
     if (main.includes('(main)')) {
-        throw new Error(msg('主页面不得作为主要变体', '主頁面不得作為主要變体'));
+        throw new Error(msg('主页面不得作为主要变体', '主頁面不得作為主要變體'));
     }
     const dependent: Record<string, string> = {};
-    for (const entry of depVariants.value.split(';')) {
-        const [key, value] = entry.split(':');
-        if (key !== undefined && value !== undefined) {
-            dependent[key] = value;
+    for (const rawEntry of depVariants.value.split(';')) {
+        const entry = rawEntry.trim();
+        if (!entry) {
+            continue;
         }
+        const colonIdx = entry.indexOf(':');
+        if (colonIdx === -1) {
+            throw new Error(
+                msg('依赖变体格式错误，请检查控制台', '依賴變體格式錯誤，請檢查控制臺'),
+            );
+        }
+        const key = entry.slice(0, colonIdx).trim();
+        const value = entry.slice(colonIdx + 1).trim();
+        if (!key || !value) {
+            throw new Error(
+                msg('依赖变体格式错误，请检查控制台', '依賴變體格式錯誤，請檢查控制臺'),
+            );
+        }
+        dependent[key] = value;
     }
     const dependentInv = new Map(main.map(v => [v, [v]]));
     for (const [variant, parent] of Object.entries(dependent)) {
         const list = dependentInv.get(parent);
         if (!list) {
             throw new Error(
-                msg('依赖变体格式错误，请检查控制台', '依賴變体格式錯誤，請檢查控制臺'),
+                msg('依赖变体格式错误，请检查控制台', '依賴變體格式錯誤，請檢查控制臺'),
             );
         }
         list.push(variant);
@@ -134,6 +198,7 @@ const generate = async () => {
             summary: `自动转换自[[${props.pageName}]]（同步${parent}）`,
         })),
     ];
+    totalTargets = targets.length;
     try {
         savePreview = await prepareVariantSave(
             api,
@@ -156,10 +221,7 @@ const generate = async () => {
         return;
     }
     if (useOpenCC.value && !window.OpenCC) {
-        await libCachedCode.injectCachedCode(
-            'https://fastly.jsdelivr.net/npm/opencc-js@latest',
-            'script',
-        );
+        await loadOpenCC();
     }
     let escaped: ReturnType<typeof escapeWikitext>;
     try {
@@ -209,16 +271,19 @@ const submit = async () => {
     if (!savePreview) {
         throw new Error(msg('请先生成预览。', '請先產生預覽。'));
     }
-    readOnly.value = true;
     const failures = await savePreview(
         source => variants.value.find(({ variant }) => variant === source)?.text,
     );
     if (failures.length) {
+        if (failures.length < totalTargets) {
+            readOnly.value = true;
+        }
         console.warn('[VariantConverter] Failed edits', failures);
         throw new Error(
             `${msg('未保存的页面（已成功的页面不会重复提交）：', '未儲存的頁面（已成功的頁面不會重複送出）：')}${failures.map(({ title }) => title).join('、')}`,
         );
     }
+    readOnly.value = true;
     emit('close');
     mw.notify('保存成功！', {
         title: msg('自动繁简转换工具', '自動繁簡轉換工具'),
@@ -258,6 +323,7 @@ const compare = (variant: string, text: string) => {
         :title="msg('自动繁简转换工具', '自動繁簡轉換工具')"
         :primary-action="primaryAction"
         :default-action="defaultAction"
+        :use-close-button="true"
         close-button-label="关闭"
         class="aivc-dialog"
         @primary="run"
@@ -271,11 +337,11 @@ const compare = (variant: string, text: string) => {
                 ><CdxTextArea v-model="original" :disabled="busy" rows="6" autosize
             /></CdxField>
             <CdxField
-                ><template #label>{{ msg('主要变体', '主要變体') }}</template
+                ><template #label>{{ msg('主要变体', '主要變體') }}</template
                 ><CdxTextInput v-model="mainVariants" :disabled="busy"
             /></CdxField>
             <CdxField
-                ><template #label>{{ msg('依赖变体', '依賴變体') }}</template
+                ><template #label>{{ msg('依赖变体', '依賴變體') }}</template
                 ><CdxTextInput v-model="depVariants" :disabled="busy"
             /></CdxField>
             <CdxField

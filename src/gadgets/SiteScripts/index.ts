@@ -1,5 +1,5 @@
 (() => {
-    const { wgAction } = mw.config.get();
+    const wgAction = mw.config.get('wgAction');
     if (wgAction !== 'edit' && wgAction !== 'submit') {
         return;
     }
@@ -16,7 +16,10 @@
         }
 
         e.preventDefault();
-        summary.val(`${String(summary.val())} ${link.text()}`.trim());
-        summary.trigger('focus');
+        summary
+            .val(`${summary.val() ?? ''} ${link.text()}`.trim())
+            .trigger('input')
+            .trigger('change')
+            .trigger('focus');
     });
 })();

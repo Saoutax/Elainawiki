@@ -3,13 +3,7 @@ namespaces = [8]
 contentModels = ["wikitext"]
 rights = ["edit", "editinterface"]
 package = true
-dependencies = [
-    "vue",
-    "@wikimedia/codex",
-    "mediawiki.api",
-    "ext.gadget.SiteLib",
-    "ext.gadget.LibCachedCode",
-]
+dependencies = ["vue", "@wikimedia/codex", "mediawiki.api", "mediawiki.util", "ext.gadget.SiteLib"]
 
 [description]
 name = "自动繁简转换"

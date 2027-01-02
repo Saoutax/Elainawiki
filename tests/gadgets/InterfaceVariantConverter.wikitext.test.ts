@@ -21,6 +21,9 @@ describe('interface variant conversion', () => {
             '[https://example.org/软件 軟體][https://example.org/软件 軟體]',
         ],
         ['{{软件|软件=软件}}', '{{软件|软件=軟體}}'],
+        ['[[软件#章节|软件]]', '[[软件#章节|軟體]]'],
+        ['[[软件#]]', '[[軟體#]]'],
+        ['-{zh-cn:软件;zh-tw:軟體;}-软件', '-{zh-cn:软件;zh-tw:軟體;}-軟體'],
     ])('protects syntax while converting text: %s', (original, expected) => {
         const { replaced, mappings } = escapeWikitext(original);
         expect(restoreWikitext(replaced.replaceAll('软件', '軟體'), mappings)).toBe(expected);
@@ -31,6 +34,34 @@ describe('interface variant conversion', () => {
         const { replaced, mappings } = escapeWikitext(original);
         expect(restoreWikitext(replaced.replaceAll('软件', '軟體'), mappings)).toBe(
             '{{Outer|x={{软件|x=軟體}}|软件=軟體}}',
+        );
+    });
+
+    it('round-trips <nowiki> losslessly without doubling tags or corrupting -{0}- inside <nowiki>', () => {
+        const original =
+            '测试<nowiki>软件-{0}-</nowiki>与<NOWIKI>[[软件|软件]]</NOWIKI>以及<nowiki />软件';
+        const { replaced, mappings } = escapeWikitext(original);
+        expect(replaced).not.toContain('<nowiki>');
+        expect(replaced).not.toContain('</nowiki>');
+        expect(restoreWikitext(replaced.replaceAll('软件', '軟體'), mappings)).toBe(
+            '测试<nowiki>软件-{0}-</nowiki>与<NOWIKI>[[软件|软件]]</NOWIKI>以及<nowiki />軟體',
+        );
+    });
+
+    it('protects </pre> tags so <pre id="converted"> wrappers never truncate', () => {
+        const original = '开头<pre>软件</pre>结尾</PRE >软件';
+        const { replaced, mappings } = escapeWikitext(original);
+        expect(replaced).not.toMatch(/<\/pre/i);
+        expect(restoreWikitext(replaced.replaceAll('软件', '軟體'), mappings)).toBe(
+            '开头<pre>軟體</pre>结尾</PRE >軟體',
+        );
+    });
+
+    it('handles literal sentinel characters without placeholder collision', () => {
+        const original = '含\uE001N0;与\uE001<nowiki>软件</nowiki>软件';
+        const { replaced, mappings } = escapeWikitext(original);
+        expect(restoreWikitext(replaced.replaceAll('软件', '軟體'), mappings)).toBe(
+            '含\uE001N0;与\uE001<nowiki>软件</nowiki>軟體',
         );
     });
 

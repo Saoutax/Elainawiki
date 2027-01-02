@@ -1,7 +1,162 @@
+const GADGET_DEF_RE = /^(\s*)([\w_-]+)\s*\[([^\]]*)\](.*)$/;
+const OPTION_KV_RE = /^([A-Za-z]+)(\s*)=(\s*)(.*)$/;
+const GADGET_FILE_RE = /^[\w_\-.]+\.(?:css|js(?:on)?)$/;
+
 const makeGadgetId = (gadgetName: string): string => `Gadget-${gadgetName}`;
 
-const mapValues = (value: string, transformer: (s: string) => string): string =>
-    value.replace(/([^,\s](?:[^,]*[^,\s])*)(?=\s*(?:,|$))/g, transformer);
+const createLink = (href: string, text: string): HTMLAnchorElement => {
+    const a = document.createElement('a');
+    a.href = href;
+    a.textContent = text;
+    return a;
+};
+
+const createWikilink = (page: string, text?: string): HTMLAnchorElement =>
+    createLink(mw.util.getUrl(page), text ?? page);
+
+const createGadgetSourceLink = (sourcePage: string): HTMLAnchorElement =>
+    createWikilink(`MediaWiki:Gadget-${sourcePage}`, sourcePage);
+
+const createGadgetAnchorLink = (gadgetName: string, text?: string): HTMLAnchorElement =>
+    createLink(`#${makeGadgetId(gadgetName)}`, text ?? gadgetName);
+
+const appendCommaValues = (
+    parent: DocumentFragment,
+    rawValue: string,
+    buildNode: (item: string) => Node,
+): void => {
+    const items = rawValue.split(',');
+    items.forEach((rawItem, idx) => {
+        if (idx > 0) {
+            parent.append(document.createTextNode(', '));
+        }
+        const trimmed = rawItem.trim();
+        parent.append(trimmed ? buildNode(trimmed) : document.createTextNode(rawItem));
+    });
+};
+
+const appendOptionNodes = (
+    parent: DocumentFragment,
+    rawOption: string,
+    wgFormattedNamespaces: Record<number, string>,
+): void => {
+    const trimmed = rawOption.trim();
+    const match = OPTION_KV_RE.exec(trimmed);
+    if (!match) {
+        parent.append(document.createTextNode(trimmed));
+        return;
+    }
+    const [, key = '', ws1 = '', ws2 = '', value = ''] = match;
+    switch (key) {
+        case 'dependencies': {
+            parent.append(document.createTextNode(`${key}${ws1}=${ws2}`));
+            appendCommaValues(parent, value, dependency => {
+                const gadgetMatch = /^ext\.gadget\.(.+)$/.exec(dependency);
+                if (gadgetMatch?.[1]) {
+                    return createGadgetAnchorLink(gadgetMatch[1], dependency);
+                }
+                return createWikilink(`mw:ResourceLoader/Core modules#${dependency}`, dependency);
+            });
+            break;
+        }
+        case 'rights': {
+            parent.append(
+                createWikilink('mw:Manual:User_rights#List_of_permissions', key),
+                document.createTextNode(`${ws1}=${ws2}${value.replace(/\s*,\s*/g, ', ')}`),
+            );
+            break;
+        }
+        case 'skins': {
+            parent.append(
+                createWikilink('mw:Manual:Skins', 'skins'),
+                document.createTextNode(`${ws1}=${ws2}`),
+            );
+            appendCommaValues(parent, value, skin => createWikilink(`mw:Skin:${skin}`, skin));
+            break;
+        }
+        case 'peers': {
+            parent.append(document.createTextNode(`${key}${ws1}=${ws2}`));
+            appendCommaValues(parent, value, peer => createGadgetAnchorLink(peer));
+            break;
+        }
+        case 'namespaces': {
+            parent.append(document.createTextNode(`${key}${ws1}=${ws2}`));
+            appendCommaValues(parent, value, namespaceId => {
+                const namespaceNumber = Number.parseInt(namespaceId, 10);
+                if (!Number.isNaN(namespaceNumber)) {
+                    const namespaceName = wgFormattedNamespaces[namespaceNumber];
+                    if (namespaceName !== undefined) {
+                        const abbr = document.createElement('abbr');
+                        abbr.title = namespaceName === '' ? '(main)' : namespaceName;
+                        abbr.textContent = namespaceId;
+                        return abbr;
+                    }
+                }
+                return document.createTextNode(namespaceId);
+            });
+            break;
+        }
+        case 'categories': {
+            parent.append(document.createTextNode(`${key}${ws1}=${ws2}`));
+            appendCommaValues(parent, value, categoryName =>
+                createWikilink(`Category:${categoryName}`, categoryName),
+            );
+            break;
+        }
+        default: {
+            parent.append(
+                document.createTextNode(`${key}${ws1}=${ws2}${value.replace(/\s*,\s*/g, ', ')}`),
+            );
+            break;
+        }
+    }
+};
+
+const buildDefinitionFragment = (
+    line: string,
+    wgFormattedNamespaces: Record<number, string>,
+): { gadgetName: string; fragment: DocumentFragment } | null => {
+    const match = GADGET_DEF_RE.exec(line);
+    if (!match?.[2]) {
+        return null;
+    }
+    const [, leadingWs = '', gadgetName, rawOptions = '', tail = ''] = match;
+    const fragment = document.createDocumentFragment();
+    if (leadingWs) {
+        fragment.append(document.createTextNode(leadingWs));
+    }
+    fragment.append(createGadgetSourceLink(gadgetName), document.createTextNode(' ['));
+
+    const options = rawOptions.split('|');
+    options.forEach((opt, idx) => {
+        if (idx > 0) {
+            fragment.append(document.createTextNode(' | '));
+        }
+        appendOptionNodes(fragment, opt, wgFormattedNamespaces);
+    });
+
+    fragment.append(document.createTextNode(']'));
+
+    if (tail) {
+        const parts = tail.split('|');
+        parts.forEach((rawPart, idx) => {
+            if (idx > 0) {
+                fragment.append(document.createTextNode(' | '));
+            }
+            const trimmed = rawPart.trim();
+            if (!trimmed) {
+                return;
+            }
+            if (GADGET_FILE_RE.test(trimmed)) {
+                fragment.append(createGadgetSourceLink(trimmed));
+            } else {
+                fragment.append(document.createTextNode(trimmed));
+            }
+        });
+    }
+
+    return { gadgetName, fragment };
+};
 
 (() => {
     const { wgPageName, wgFormattedNamespaces } = mw.config.get([
@@ -9,120 +164,58 @@ const mapValues = (value: string, transformer: (s: string) => string): string =>
         'wgFormattedNamespaces',
     ]);
 
-    if (!(
-        wgPageName === 'MediaWiki:Gadgets-definition' && document.querySelector('.mw-parser-output')
-    )) {
+    if (wgPageName !== 'MediaWiki:Gadgets-definition') {
         return;
     }
 
-    const link = document.createElement('a');
-    const makeLink = (href: string, text: string): string => {
-        link.href = href;
-        link.textContent = text;
-        return link.outerHTML;
-    };
-
-    const makeWikilink = (page: string, text?: string): string =>
-        makeLink(mw.util.getUrl(page), text ?? page);
-
-    const linkGadgetSource = (sourcePage: string): string =>
-        makeWikilink(`MediaWiki:Gadget-${sourcePage}`, sourcePage);
-
-    const gadgetNameRegex = /^(\s*)([\w_-]+)\s*/;
-
-    const linkGadgetAnchor = (gadgetName: string, text?: string): string =>
-        makeLink(`#${makeGadgetId(gadgetName)}`, text ?? gadgetName);
-
-    const getGadgetName = (innerHTML: string): string | null => {
-        const match = gadgetNameRegex.exec(innerHTML);
-        return match ? (match[2] ?? null) : null;
-    };
-
-    const processOptionValue = (
-        _wholeMatch: string,
-        key: string,
-        whitespace1: string,
-        whitespace2: string,
-        value: string,
-    ): string => {
-        let formattedKey = key;
-        let formattedValue = value;
-        switch (key) {
-            case 'dependencies':
-                formattedValue = mapValues(value, (dependency: string): string => {
-                    const gadgetName = /^ext\.gadget\.(.+)$/.exec(dependency);
-                    if (gadgetName?.[1]) {
-                        return linkGadgetAnchor(gadgetName[1], dependency);
-                    }
-                    return makeWikilink(`mw:ResourceLoader/Core modules#${dependency}`, dependency);
-                });
-                break;
-            case 'rights':
-                formattedKey = makeWikilink('mw:Manual:User_rights#List_of_permissions', key);
-                break;
-            case 'skins': {
-                formattedKey = makeWikilink('mw:Manual:Skins', 'skins');
-                formattedValue = mapValues(value, (skin: string): string =>
-                    makeWikilink(`mw:Skin:${skin}`, skin),
-                );
-                break;
-            }
-            case 'peers':
-                formattedValue = mapValues(value, linkGadgetAnchor);
-                break;
-            case 'namespaces': {
-                formattedValue = mapValues(value, (namespaceId: string): string => {
-                    const namespaceNumber = Number.parseInt(namespaceId);
-                    if (!Number.isNaN(namespaceNumber)) {
-                        const namespaceName = wgFormattedNamespaces[namespaceNumber];
-                        if (namespaceName !== undefined) {
-                            const abbr = document.createElement('abbr');
-                            abbr.title = namespaceName === '' ? '(main)' : namespaceName;
-                            abbr.textContent = namespaceId;
-                            return abbr.outerHTML;
-                        }
-                    }
-                    return namespaceId;
-                });
-                break;
-            }
-            case 'categories':
-                formattedValue = mapValues(value, (categoryName: string): string =>
-                    makeWikilink(`Category:${categoryName}`, categoryName),
-                );
-                break;
-        }
-        return `${formattedKey}${whitespace1}=${whitespace2}${formattedValue.replace(/\s*,\s*/g, ', ')}`;
-    };
-
-    const processGadgetDefinition = (innerHTML: string): string =>
-        innerHTML
-            .replace(
-                gadgetNameRegex,
-                (_wholeMatch: string, whitespace: string, gadgetName: string): string =>
-                    `${whitespace}${linkGadgetSource(gadgetName)} `,
-            )
-            .replace(/([\w_\-.]+\.(?:css|js(?:on)?))/g, linkGadgetSource)
-            .replace(/(\s*)\|(\s*)/g, ' | ')
-            .replace(/([a-z]+)(\s*)=(\s*)(.+?)(?=\s*[|\]])/g, processOptionValue);
-
     $(() => {
-        const $parserOutput = $('.mw-parser-output');
+        const parserOutput = document.querySelector('.mw-parser-output');
+        if (!parserOutput) {
+            return;
+        }
 
-        $parserOutput
-            .find('li:not(.gadgets-validation li)')
-            .each((_i: number, element: Element): void => {
-                const gadgetName = getGadgetName(element.innerHTML);
-                if (gadgetName) {
-                    element.id = makeGadgetId(gadgetName);
+        const listItems = parserOutput.querySelectorAll<HTMLLIElement>('ul > li');
+        listItems.forEach(element => {
+            if (
+                element.closest('.gadgets-validation, #toc, .toc, .mw-content-toc') ||
+                element.children.length > 0
+            ) {
+                return;
+            }
+            const parsed = buildDefinitionFragment(
+                element.textContent ?? '',
+                wgFormattedNamespaces,
+            );
+            if (!parsed) {
+                return;
+            }
+            element.id = makeGadgetId(parsed.gadgetName);
+            element.replaceChildren(parsed.fragment);
+        });
+
+        const preBlocks = parserOutput.querySelectorAll<HTMLPreElement>('pre');
+        preBlocks.forEach(element => {
+            if (element.closest('.gadgets-validation')) {
+                return;
+            }
+            const lines = (element.textContent ?? '').split('\n');
+            const fragment = document.createDocumentFragment();
+            let modified = false;
+            lines.forEach((line, idx) => {
+                if (idx > 0) {
+                    fragment.append(document.createTextNode('\n'));
                 }
-                element.innerHTML = processGadgetDefinition(element.innerHTML);
+                const parsed = buildDefinitionFragment(line, wgFormattedNamespaces);
+                if (parsed) {
+                    modified = true;
+                    fragment.append(parsed.fragment);
+                } else {
+                    fragment.append(document.createTextNode(line));
+                }
             });
-
-        $parserOutput
-            .find('pre:not(.gadgets-validation pre)')
-            .each((_i: number, element: Element): void => {
-                element.innerHTML = element.innerHTML.replace(/[^\n]+/g, processGadgetDefinition);
-            });
+            if (modified) {
+                element.replaceChildren(fragment);
+            }
+        });
     });
 })();

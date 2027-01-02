@@ -144,4 +144,57 @@ describe('Codex dialog migration', () => {
             ['MediaWiki:Test', 'reviewed'],
         ]);
     });
+
+    it('keeps VariantDialog editable when all edits fail, filters empty variant segments, and handles zh/zh-sg OpenCC locales', async () => {
+        vi.stubGlobal('wgULS', (s: string) => s);
+        const converter = vi.fn<(text: string) => string>(text => text);
+        vi.stubGlobal('OpenCC', { Converter: () => converter });
+        const get = vi.fn<() => Promise<unknown>>(async () => ({
+            query: {
+                pages: [
+                    { title: 'MediaWiki:Test/zh-sg', lastrevid: 10 },
+                    { title: 'MediaWiki:Test/zh', lastrevid: 11 },
+                ],
+            },
+        }));
+        const post = vi.fn<() => Promise<unknown>>(async () => ({
+            parse: { text: { '*': '<pre id="converted">ok</pre>' } },
+        }));
+        const save = vi
+            .fn<(token: string, params: Record<string, unknown>) => Promise<unknown>>()
+            .mockRejectedValue('spamblacklist');
+        vi.stubGlobal('mw', {
+            Api: class {
+                get = get;
+                post = post;
+                postWithToken = save;
+            },
+        });
+        const component = await loadComponent(
+            'src/gadgets/InterfaceVariantConverter/VariantDialog.vue',
+        );
+        mount(component, {
+            open: true,
+            basepage: 'MediaWiki:Test',
+            pageName: 'MediaWiki:Test',
+            user: 'Editor',
+            config: {
+                main: ['zh-sg', '', 'zh'],
+                dependent: {},
+                noteTA: {},
+                useOpenCC: true,
+                manualAction: {},
+                watchlist: 'nochange',
+            },
+            prepopContent: 'source',
+        });
+        await vue.nextTick();
+        button('继续').click();
+        await vi.waitFor(() => expect(button('确认')).toBeTruthy());
+        expect(converter).toHaveBeenCalledTimes(1); // zh-sg converted via cn; zh skipped safely
+        button('确认').click();
+        await vi.waitFor(() => expect(document.body.textContent).toContain('未保存的页面'));
+        const previews = Array.from(document.querySelectorAll('textarea'));
+        expect(previews.every(textarea => !textarea.readOnly)).toBe(true);
+    });
 });

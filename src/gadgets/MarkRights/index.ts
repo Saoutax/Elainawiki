@@ -1,41 +1,126 @@
+interface GroupConfig {
+    label: string;
+    color: string;
+    darkColor: string;
+    name: string;
+}
+
+interface CacheEntry {
+    groups: string[];
+    ts: number;
+}
+
+interface UserQueryResponse {
+    query?: {
+        normalized?: Array<{
+            from?: string;
+            to?: string;
+        }>;
+        users?: Array<{
+            name?: string;
+            missing?: boolean;
+            invalid?: boolean;
+            groups?: string[];
+        }>;
+    };
+}
+
+const getUserNamespacePrefixes = (): string[] => {
+    const prefixes = new Set<string>(['user']);
+    const nsIds = mw.config?.get?.('wgNamespaceIds') as Record<string, number> | undefined;
+    if (nsIds && typeof nsIds === 'object') {
+        for (const [name, id] of Object.entries(nsIds)) {
+            if (id === 2 && name) {
+                prefixes.add(name.toLowerCase());
+            }
+        }
+    }
+    return Array.from(prefixes);
+};
+
+const extractTitleFromUrl = (url: URL): string | null => {
+    const titleParam = url.searchParams.get('title');
+    if (titleParam) {
+        return titleParam;
+    }
+    let decodedPath: string;
+    try {
+        decodedPath = decodeURIComponent(url.pathname);
+    } catch {
+        return null;
+    }
+    const articlePath = (mw.config?.get?.('wgArticlePath') as string | undefined) ?? '/wiki/$1';
+    const placeholderIdx = articlePath.indexOf('$1');
+    if (placeholderIdx !== -1) {
+        const prefix = articlePath.slice(0, placeholderIdx);
+        const suffix = articlePath.slice(placeholderIdx + 2);
+        if (
+            decodedPath.startsWith(prefix) &&
+            (suffix.length === 0 || decodedPath.endsWith(suffix))
+        ) {
+            return decodedPath.slice(
+                prefix.length,
+                suffix.length > 0 ? decodedPath.length - suffix.length : undefined,
+            );
+        }
+    }
+    const variantMatch = decodedPath.match(/^\/(?:wiki|zh(?:-[a-z]+)?)\/(.+)$/i);
+    return variantMatch?.[1] ?? null;
+};
+
+const extractUsername = (link: HTMLAnchorElement, userPrefixes: string[]): string | null => {
+    if (!link.classList.contains('mw-userlink')) {
+        const text = link.textContent?.trim() ?? '';
+        return text || null;
+    }
+    const href = link.getAttribute('href');
+    if (!href) {
+        return null;
+    }
+    let url: URL;
+    try {
+        const base = globalThis.location?.href || 'https://example.invalid/';
+        url = new URL(href, base);
+    } catch {
+        return null;
+    }
+    const rawTitle = extractTitleFromUrl(url);
+    if (!rawTitle) {
+        return null;
+    }
+    const colonIdx = rawTitle.indexOf(':');
+    if (colonIdx === -1) {
+        return null;
+    }
+    const nsPart = rawTitle.slice(0, colonIdx).replace(/\s+/g, '_').toLowerCase();
+    if (!userPrefixes.includes(nsPart)) {
+        return null;
+    }
+    const rest = rawTitle.slice(colonIdx + 1);
+    const userPart = rest.split('/')[0] ?? '';
+    const normalized = userPart.replace(/_/g, ' ').trim();
+    return normalized || null;
+};
+
 (() => {
-    interface GroupConfig {
-        label: string;
-        color: string;
-        name: string;
-    }
-
-    interface CacheEntry {
-        groups: string[];
-        ts: number;
-    }
-
-    interface UserQueryResponse {
-        query?: {
-            users?: Array<{
-                name?: string;
-                missing?: boolean;
-                groups?: string[];
-            }>;
-        };
-    }
-
     const USER_GROUPS: Record<string, GroupConfig> = {
-        bureaucrat: { label: '政', color: '#6610f2', name: '行政员' },
-        sysop: { label: '管', color: '#ec407a', name: '管理员' },
+        bureaucrat: { label: '政', color: '#6610f2', darkColor: '#b388ff', name: '行政员' },
+        sysop: { label: '管', color: '#d81b60', darkColor: '#ff7597', name: '管理员' },
         'interface-admin': {
             label: '界',
-            color: '#f55b42',
+            color: '#d84315',
+            darkColor: '#ff8a65',
             name: '界面管理员',
         },
-        patroller: { label: '巡', color: '#f77f38', name: '巡查员' },
-        autoreviewer: { label: '免', color: '#1aa179', name: '巡查豁免者' },
-        bot: { label: '机', color: '#1e88e5', name: '机器人' },
-        flood: { label: '机', color: '#1e88e5', name: '机器用户' },
-        confirmed: { label: '确', color: '#009688', name: '确认用户' },
+        patroller: { label: '巡', color: '#e65100', darkColor: '#ffb74d', name: '巡查员' },
+        autoreviewer: { label: '免', color: '#00796b', darkColor: '#4dd0a5', name: '巡查豁免者' },
+        bot: { label: '机', color: '#1565c0', darkColor: '#64b5f6', name: '机器人' },
+        flood: { label: '机', color: '#1565c0', darkColor: '#64b5f6', name: '机器用户' },
+        confirmed: { label: '确', color: '#00796b', darkColor: '#4db6ac', name: '确认用户' },
     };
 
     const GROUP_ORDER = Object.keys(USER_GROUPS);
+    const BADGE_CLASS = 'markrights-badge';
     const cache = new Map<string, CacheEntry>();
     const CACHE_TTL = 5 * 60 * 1000;
 
@@ -57,23 +142,38 @@
         }
 
         for (let offset = 0; offset < uncached.length; offset += 50) {
+            const batch = uncached.slice(offset, offset + 50);
             try {
                 const data = (await new mw.Api().get({
                     action: 'query',
                     list: 'users',
-                    ususers: uncached.slice(offset, offset + 50).join('|'),
+                    ususers: batch.join('|'),
                     usprop: 'groups',
                     formatversion: 2,
                 })) as UserQueryResponse;
 
+                const normalizedToOriginals = new Map<string, string[]>();
+                for (const entry of data.query?.normalized ?? []) {
+                    if (entry.from && entry.to) {
+                        const list = normalizedToOriginals.get(entry.to) ?? [];
+                        list.push(entry.from);
+                        normalizedToOriginals.set(entry.to, list);
+                    }
+                }
+
                 for (const user of data.query?.users ?? []) {
-                    if (user.name && (user.missing || user.groups)) {
+                    if (user.name && (user.missing || user.invalid || user.groups)) {
                         const groups =
                             user.groups?.filter(g =>
                                 Object.prototype.hasOwnProperty.call(USER_GROUPS, g),
                             ) ?? [];
+                        const ts = Date.now();
                         result.set(user.name, groups);
-                        cache.set(user.name, { groups, ts: Date.now() });
+                        cache.set(user.name, { groups, ts });
+                        for (const original of normalizedToOriginals.get(user.name) ?? []) {
+                            result.set(original, groups);
+                            cache.set(original, { groups, ts });
+                        }
                     }
                 }
             } catch (error) {
@@ -90,9 +190,10 @@
         }
 
         const sup = document.createElement('sup');
+        sup.className = BADGE_CLASS;
         sup.style.cssText = 'font-size:85%;vertical-align:super;margin-left:2px;line-height:1';
 
-        groups
+        [...groups]
             .sort((a, b) => GROUP_ORDER.indexOf(a) - GROUP_ORDER.indexOf(b))
             .forEach((group, i) => {
                 const cfg = USER_GROUPS[group];
@@ -103,7 +204,7 @@
                     textContent: cfg.label,
                     title: cfg.name,
                 });
-                span.style.cssText = `color:${cfg.color};cursor:help${i ? ';margin-left:1px' : ''}`;
+                span.style.cssText = `color:${cfg.color};color:light-dark(${cfg.color},${cfg.darkColor});cursor:help${i ? ';margin-left:1px' : ''}`;
                 sup.append(span);
             });
 
@@ -120,31 +221,24 @@
             return;
         }
 
+        const userPrefixes = getUserNamespacePrefixes();
         const linkMap = new Map<string, HTMLAnchorElement[]>();
 
         for (const link of links) {
-            let name = '';
-
-            if (link.classList.contains('mw-userlink')) {
-                const m = link.getAttribute('href')?.match(/User:([^/?#]+)/);
-                if (m?.[1]) {
-                    try {
-                        name = decodeURIComponent(m[1]).replace(/_/g, ' ');
-                    } catch {
-                        continue;
-                    }
-                }
-            } else {
-                name = link.textContent.trim();
-            }
-
+            const name = extractUsername(link, userPrefixes);
             if (!name) {
+                // Mark non-User / IP / unparseable links as processed so mutations never re-scan them.
+                link.dataset.gp = '1';
                 continue;
             }
             if (!linkMap.has(name)) {
                 linkMap.set(name, []);
             }
             linkMap.get(name)!.push(link);
+        }
+
+        if (!linkMap.size) {
+            return;
         }
 
         const groups = await getUserGroups(Array.from(linkMap.keys()));
@@ -157,7 +251,7 @@
             const indicator = createIndicator(resolved);
             for (const link of userLinks) {
                 link.dataset.gp = '1';
-                if (indicator && link.nextElementSibling?.tagName !== 'SUP') {
+                if (indicator && !link.nextElementSibling?.classList?.contains(BADGE_CLASS)) {
                     link.after(indicator.cloneNode(true));
                 }
             }

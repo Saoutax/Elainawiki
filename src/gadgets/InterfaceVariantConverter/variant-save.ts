@@ -49,6 +49,59 @@ const getVariantBasePage = (page: string, variants: string[]): string => {
         : page;
 };
 
+const fetchPageInfos = async (
+    api: VariantSaveApi,
+    titles: string[],
+    user: string | undefined,
+): Promise<Map<string, Record<string, unknown>>> => {
+    const pageMap = new Map<string, Record<string, unknown>>();
+    const uniqueTitles = Array.from(new Set(titles));
+
+    for (let offset = 0; offset < uniqueTitles.length; offset += 50) {
+        const batch = uniqueTitles.slice(offset, offset + 50);
+        const data = record(
+            await api.get({
+                action: 'query',
+                prop: 'info',
+                titles: batch.join('|'),
+                formatversion: 2,
+                assertuser: user,
+            }),
+        );
+        const query = record(data?.query);
+        const normalizedMap = new Map<string, string>();
+        const normalized = query?.normalized;
+        if (Array.isArray(normalized)) {
+            for (const entry of normalized) {
+                const item = record(entry);
+                if (typeof item?.from === 'string' && typeof item.to === 'string') {
+                    normalizedMap.set(item.from, item.to);
+                }
+            }
+        }
+        const pages = Array.isArray(query?.pages) ? query.pages : [];
+        const byTitle = new Map<string, Record<string, unknown>>();
+        for (const rawPage of pages) {
+            const page = record(rawPage);
+            if (page && typeof page.title === 'string') {
+                byTitle.set(page.title, page);
+            }
+        }
+        for (const requestedTitle of batch) {
+            const resolvedTitle = normalizedMap.get(requestedTitle) ?? requestedTitle;
+            const matched =
+                byTitle.get(resolvedTitle) ??
+                byTitle.get(requestedTitle) ??
+                (pages.length === 1 && byTitle.size === 0 ? record(pages[0]) : undefined);
+            if (matched) {
+                pageMap.set(requestedTitle, matched);
+            }
+        }
+    }
+
+    return pageMap;
+};
+
 const prepareVariantSave = async (
     api: VariantSaveApi,
     targets: VariantTarget[],
@@ -57,37 +110,28 @@ const prepareVariantSave = async (
     sourceRevision?: { title: string; revision: number },
 ): Promise<(getText: (source: string) => string | undefined) => Promise<VariantSaveFailure[]>> => {
     const guards = new Map<string, RevisionGuard>();
+    const seenTitles = new Set<string>();
+    for (const { title } of targets) {
+        if (seenTitles.has(title)) {
+            throw new Error(`Duplicate target: ${title}`);
+        }
+        seenTitles.add(title);
+    }
+
+    const queryTitles = sourceRevision
+        ? [sourceRevision.title, ...targets.map(t => t.title)]
+        : targets.map(t => t.title);
+    const pageMap = await fetchPageInfos(api, queryTitles, user);
+
     if (sourceRevision) {
-        const data = record(
-            await api.get({
-                action: 'query',
-                prop: 'info',
-                titles: sourceRevision.title,
-                formatversion: 2,
-                assertuser: user,
-            }),
-        );
-        const pages = record(data?.query)?.pages;
-        const page = Array.isArray(pages) && pages.length === 1 ? record(pages[0]) : undefined;
-        if (page?.lastrevid !== sourceRevision.revision) {
+        const sourcePage = pageMap.get(sourceRevision.title);
+        if (sourcePage?.lastrevid !== sourceRevision.revision) {
             throw new Error('Source revision has changed');
         }
     }
+
     for (const { title } of targets) {
-        if (guards.has(title)) {
-            throw new Error(`Duplicate target: ${title}`);
-        }
-        const data = record(
-            await api.get({
-                action: 'query',
-                prop: 'info',
-                titles: title,
-                formatversion: 2,
-                assertuser: user,
-            }),
-        );
-        const pages = record(data?.query)?.pages;
-        const page = Array.isArray(pages) && pages.length === 1 ? record(pages[0]) : undefined;
+        const page = pageMap.get(title);
         if (sourceRevision?.title === title && page?.lastrevid !== sourceRevision.revision) {
             throw new Error('Source revision has changed');
         }
@@ -117,7 +161,6 @@ const prepareVariantSave = async (
                 if (text === undefined) {
                     throw new Error('Missing preview text');
                 }
-                submittedText.set(source, text);
                 const response = record(
                     await api.postWithToken('csrf', {
                         action: 'edit',
@@ -133,6 +176,8 @@ const prepareVariantSave = async (
                 if (record(response?.edit)?.result !== 'Success') {
                     throw new Error('Edit was not confirmed');
                 }
+                // Latch text only after an edit actually succeeds so 100% failures remain editable.
+                submittedText.set(source, text);
                 completed.add(title);
             } catch (error) {
                 failures.push({ title, reason: error });

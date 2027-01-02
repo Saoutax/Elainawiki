@@ -7,6 +7,12 @@ const roundCalendarAmount = (value: number) => Math.sign(value) * Math.round(Mat
 
 // Preserve local calendar days and months while using elapsed time for sub-day units.
 const calculateExpiry = ([amount, unit]: [number, string]): number => {
+    if (typeof amount !== 'number' || !Number.isFinite(amount)) {
+        throw new RangeError(`LocalObjectStorage can't accept non-finite expiry amount: ${amount}`);
+    }
+    if (typeof unit !== 'string') {
+        throw new TypeError(`LocalObjectStorage can't accept invalid expiry unit: ${String(unit)}`);
+    }
     const now = new Date();
     const aliases: Record<string, string> = {
         ms: 'millisecond',
@@ -47,6 +53,8 @@ const calculateExpiry = ([amount, unit]: [number, string]): number => {
             now.setMonth(month, Math.min(day, lastDay));
             break;
         }
+        default:
+            throw new RangeError(`LocalObjectStorage can't accept unknown expiry unit "${unit}".`);
     }
     return now.getTime();
 };
@@ -171,6 +179,8 @@ class LocalObjectStorage {
             if (!Array.isArray(expires) || expires.length !== 2) {
                 throw new Error("LocalObjectStorage can't accept invalid expires option.");
             }
+            // Validate expiry syntax eagerly so broken units/amounts fail fast.
+            calculateExpiry(expires);
             this.#expires = expires;
         }
     }
@@ -184,53 +194,71 @@ class LocalObjectStorage {
         }
         return `${LocalObjectStorage.#EXPIRES_PREFIX}${calculateExpiry(duration)}|`;
     };
-    readonly #getAllKeys = (): string[] =>
-        Object.keys(localStorage).filter(key => key.startsWith(this.#keyPrefix));
+    readonly #getAllKeys = (): string[] => {
+        try {
+            return Object.keys(localStorage).filter(key => key.startsWith(this.#keyPrefix));
+        } catch {
+            return [];
+        }
+    };
     getAllKeys() {
-        return this.#getAllKeys().map(n => n.replace(this.#keyPrefix, ''));
+        return this.#getAllKeys().map(n => n.slice(this.#keyPrefix.length));
     }
     get length() {
         return this.#getAllKeys().length;
     }
     getItem(key: string, fallback?: unknown): unknown {
-        let value = localStorage.getItem(`${this.#keyPrefix}${key}`);
+        let value: string | null;
+        try {
+            value = localStorage.getItem(`${this.#keyPrefix}${key}`);
+        } catch {
+            return fallback ?? null;
+        }
         if (value === null) {
             return fallback ?? value;
         }
         if (value.startsWith(LocalObjectStorage.#EXPIRES_PREFIX)) {
             const separatorIndex = value.indexOf('|');
-            if (separatorIndex !== -1) {
-                try {
-                    const expiresAt = +value.slice(
-                        LocalObjectStorage.#EXPIRES_PREFIX.length,
-                        separatorIndex,
-                    );
-                    const maxExpiresAt = this.#expires
-                        ? calculateExpiry(this.#expires)
-                        : Number.MAX_SAFE_INTEGER;
-                    if (Date.now() >= expiresAt) {
-                        console.info(
-                            `LocalObjectStorage key "${key}" is expired, removing item...`,
-                        );
-                        this.removeItem(key);
-                        return fallback ?? null;
-                    }
-                    if (expiresAt > maxExpiresAt) {
-                        console.warn(
-                            `LocalObjectStorage key "${key}" exceeds max expires, removing item...`,
-                        );
-                        this.removeItem(key);
-                        return fallback ?? null;
-                    }
-                    value = value.slice(separatorIndex + 1);
-                } catch (error) {
+            if (separatorIndex === -1) {
+                this.removeItem(key);
+                return fallback ?? null;
+            }
+            try {
+                const rawExpiry = value.slice(
+                    LocalObjectStorage.#EXPIRES_PREFIX.length,
+                    separatorIndex,
+                );
+                const expiresAt = rawExpiry.length > 0 ? Number(rawExpiry) : Number.NaN;
+                if (!Number.isFinite(expiresAt)) {
                     console.error(
                         `LocalObjectStorage can't parse expires prefix of key ${key}, removing item...`,
-                        error,
                     );
                     this.removeItem(key);
                     return fallback ?? null;
                 }
+                const maxExpiresAt = this.#expires
+                    ? calculateExpiry(this.#expires)
+                    : Number.MAX_SAFE_INTEGER;
+                if (Date.now() >= expiresAt) {
+                    console.info(`LocalObjectStorage key "${key}" is expired, removing item...`);
+                    this.removeItem(key);
+                    return fallback ?? null;
+                }
+                if (expiresAt > maxExpiresAt) {
+                    console.warn(
+                        `LocalObjectStorage key "${key}" exceeds max expires, removing item...`,
+                    );
+                    this.removeItem(key);
+                    return fallback ?? null;
+                }
+                value = value.slice(separatorIndex + 1);
+            } catch (error) {
+                console.error(
+                    `LocalObjectStorage can't parse expires prefix of key ${key}, removing item...`,
+                    error,
+                );
+                this.removeItem(key);
+                return fallback ?? null;
             }
         } else if (this.#expires) {
             console.warn(
@@ -256,25 +284,28 @@ class LocalObjectStorage {
             }
             if (value.startsWith(`${type}|`)) {
                 try {
-                    return decode(value.replace(`${type}|`, ''));
+                    return decode(value.slice(type.length + 1));
                 } catch {
                     console.error(
-                        `LocalObjectStorage can's transform value of key ${key} to type ${type} and skip...`,
+                        `LocalObjectStorage can't transform value of key ${key} to type ${type} and skip...`,
                     );
+                    return fallback;
                 }
             }
         }
         try {
-            return JSON.parse(value.replace('JSON|', ''));
+            const payload = value.startsWith('JSON|') ? value.slice(5) : value;
+            return JSON.parse(payload);
         } catch (error) {
             console.error(
-                `LocalObjectStorage can's transform value of key ${key} to JSON and return \`undefined\`...`,
+                `LocalObjectStorage can't transform value of key ${key} to JSON and return fallback...`,
                 error,
             );
-            return undefined;
+            return fallback;
         }
     }
     setItem(key: string, value: unknown, { expires }: { expires?: [number, string] } = {}): void {
+        const expiresPrefix = this.#calcExpiresAtPrefix(expires);
         for (const { type, match, encode } of builtinTransformers.concat(
             LocalObjectStorage.plugins.transformers.list,
         )) {
@@ -292,39 +323,47 @@ class LocalObjectStorage {
                 try {
                     localStorage.setItem(
                         `${this.#keyPrefix}${key}`,
-                        `${this.#calcExpiresAtPrefix(expires)}${type}|${encode(value)}`,
+                        `${expiresPrefix}${type}|${encode(value)}`,
                     );
-                    return;
                 } catch (error) {
                     console.error(
-                        `LocalObjectStorage can's transform value of key ${key} from type ${type} and skip...`,
+                        `LocalObjectStorage can't transform value of key ${key} from type ${type} and skip...`,
                         error,
                     );
                 }
+                return;
             }
         }
         try {
             localStorage.setItem(
                 `${this.#keyPrefix}${key}`,
-                `${this.#calcExpiresAtPrefix(expires)}JSON|${JSON.stringify(value)}`,
+                `${expiresPrefix}JSON|${JSON.stringify(value)}`,
             );
         } catch (error) {
             console.error(
-                `LocalObjectStorage can's transform value of key ${key} from JSON and skip...`,
+                `LocalObjectStorage can't transform value of key ${key} from JSON and skip...`,
                 error,
             );
         }
     }
     removeItem(key: string): void {
-        localStorage.removeItem(`${this.#keyPrefix}${key}`);
+        try {
+            localStorage.removeItem(`${this.#keyPrefix}${key}`);
+        } catch {
+            // Ignore storage errors in restricted environments.
+        }
     }
     clear(): void {
         this.#getAllKeys().forEach(key => {
-            localStorage.removeItem(key);
+            try {
+                localStorage.removeItem(key);
+            } catch {
+                // Ignore storage errors in restricted environments.
+            }
         });
     }
     key(index: number): string | undefined {
-        return this.#getAllKeys()[index];
+        return this.getAllKeys()[index];
     }
 }
 

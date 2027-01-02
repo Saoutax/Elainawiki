@@ -6,30 +6,36 @@
     if (!['edit', 'submit'].includes(String(wgAction))) {
         return;
     }
-    const targets = new Map([
-        ['s', 'wpSave'],
-        ['S', 'wpSave'],
-        ['V', 'wpPreview'],
-        ['D', 'wpDiff'],
-    ]);
     window.addEventListener('keydown', e => {
-        if (!e.ctrlKey) {
+        if (!e.ctrlKey || e.altKey || e.metaKey || e.repeat || e.isComposing) {
             return;
         }
-        const id = targets.get(e.key);
+        const key = e.key.toLowerCase();
+        let id: string | undefined;
+        if (key === 's') {
+            id = 'wpSave';
+        } else if (e.shiftKey && key === 'v') {
+            id = 'wpPreview';
+        } else if (e.shiftKey && key === 'd') {
+            id = 'wpDiff';
+        }
+        if (!id) {
+            return;
+        }
+
         const sandboxPreview =
-            e.key === 'V' && wgCodeEditorCurrentLanguage === 'lua'
+            key === 'v' && e.shiftKey && wgCodeEditorCurrentLanguage === 'lua'
                 ? document.querySelector<HTMLInputElement>(
                       '#wpTemplateSandboxPreview input:enabled, input#wpTemplateSandboxPreview:enabled',
                   )
                 : null;
-        const target = sandboxPreview ?? (id ? document.getElementById(id) : null);
+        const target = sandboxPreview ?? document.getElementById(id);
         if (!target?.matches(':enabled')) {
             return;
         }
 
         e.preventDefault();
-        if (e.key === 'S') {
+        if (key === 's' && e.shiftKey) {
             document
                 .querySelector<HTMLInputElement>('input#wpMinoredit:enabled:not(:checked)')
                 ?.click();

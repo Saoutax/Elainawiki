@@ -10,9 +10,11 @@ import type { InPageEdit } from '@inpageedit/core/browser';
 });
 
 // InPageEdit NEXT
-document.body.append(
+document.head.append(
     Object.assign(document.createElement('script'), {
-        src: 'https://cdn.jsdelivr.net/npm/@inpageedit/core/dist/index.js',
+        src: 'https://cdn.jsdelivr.net/npm/@inpageedit/core@1.1.3/dist/index.js',
         type: 'module',
+        integrity: 'sha384-B1/Olp7y5fe4LtmrPt+RhRnpeIPpRYnBubKuO5q17qha4VAgMIOQLVuWzWVNw7sj',
+        crossOrigin: 'anonymous',
     }),
 );

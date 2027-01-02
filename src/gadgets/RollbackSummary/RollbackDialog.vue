@@ -17,6 +17,7 @@ const defaultAction = { label: '取消' };
         title="回退小工具"
         :primary-action="primaryAction"
         :default-action="defaultAction"
+        :use-close-button="true"
         close-button-label="关闭"
         @primary="submit"
         @default="cancel"
@@ -24,7 +25,7 @@ const defaultAction = { label: '取消' };
     >
         <ul>
             <li>
-                {{ msg('回退操作的编辑摘要', '還原操作的編輯摘要') }}：<code>xxx// Rollback</code>
+                {{ msg('回退操作的编辑摘要', '還原操作的編輯摘要') }}：<code>xxx // Rollback</code>
             </li>
             <li>
                 {{ msg('空白则使用默认回退摘要', '留空則使用默認的還原摘要') }}，{{

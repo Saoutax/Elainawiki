@@ -1,4 +1,5 @@
 default = true
+actions = ["view"]
 namespaces = [8]
 contentModels = ["wikitext"]
 dependencies = ["mediawiki.util"]
