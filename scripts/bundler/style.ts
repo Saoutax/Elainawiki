@@ -1,12 +1,17 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import tailwindcss from '@tailwindcss/postcss';
 import { bundleAsync, transform } from 'lightningcss';
-import postcss, { type AtRule, parse } from 'postcss';
 
 export interface StyleBundleOutput {
     code: Uint8Array;
     importedFiles: string[];
+}
+
+interface CssImportRule {
+    start: number;
+    end: number;
+    raw: string;
+    remote: boolean;
 }
 
 const cssVersion = (major: number, minor = 0, patch = 0): number =>
@@ -24,12 +29,105 @@ export const CSS_TARGETS = {
 } as const;
 
 const REMOTE_IMPORT_PATTERN = /^(?:url\(\s*)?['"]?(?:https?:)?\/\//iu;
-const TAILWIND_IMPORT_PATTERN = /^(?:url\(\s*)?['"]?tailwindcss(?:\/[^'")\s]*)?['"]?\)?/iu;
 
-const isImportRule = (node: { type: string; name?: string }): node is AtRule =>
-    node.type === 'atrule' && node.name === 'import';
+const stripCssComments = (text: string): string => text.replaceAll(/\/\*[\s\S]*?\*\//gu, '').trim();
 
-const isRemoteImport = (rule: AtRule): boolean => REMOTE_IMPORT_PATTERN.test(rule.params.trim());
+const findTopLevelImports = (source: string): CssImportRule[] => {
+    const imports: CssImportRule[] = [];
+    const len = source.length;
+    let i = 0;
+    let braceDepth = 0;
+
+    const skipString = (quote: string): void => {
+        i++;
+        while (i < len) {
+            if (source[i] === '\\') {
+                i += 2;
+                continue;
+            }
+            if (source[i] === quote) {
+                i++;
+                return;
+            }
+            i++;
+        }
+    };
+
+    const skipComment = (): void => {
+        const end = source.indexOf('*/', i + 2);
+        i = end === -1 ? len : end + 2;
+    };
+
+    while (i < len) {
+        const ch = source[i];
+        if (ch === '/' && source[i + 1] === '*') {
+            skipComment();
+            continue;
+        }
+        if (ch === '"' || ch === "'") {
+            skipString(ch);
+            continue;
+        }
+        if (ch === '{') {
+            braceDepth++;
+            i++;
+            continue;
+        }
+        if (ch === '}') {
+            braceDepth = Math.max(0, braceDepth - 1);
+            i++;
+            continue;
+        }
+        if (
+            braceDepth === 0 &&
+            ch === '@' &&
+            source.slice(i, i + 7).toLowerCase() === '@import' &&
+            /[\s'"(]/u.test(source[i + 7] ?? '')
+        ) {
+            const start = i;
+            i += 7;
+            let parenDepth = 0;
+            while (i < len) {
+                const inner = source[i];
+                if (inner === '/' && source[i + 1] === '*') {
+                    skipComment();
+                    continue;
+                }
+                if (inner === '"' || inner === "'") {
+                    skipString(inner);
+                    continue;
+                }
+                if (inner === '(') {
+                    parenDepth++;
+                    i++;
+                    continue;
+                }
+                if (inner === ')') {
+                    parenDepth = Math.max(0, parenDepth - 1);
+                    i++;
+                    continue;
+                }
+                if (parenDepth === 0 && inner === ';') {
+                    i++;
+                    break;
+                }
+                i++;
+            }
+            const raw = source.slice(start, i);
+            const params = stripCssComments(raw.slice(7).replace(/;$/u, ''));
+            imports.push({
+                start,
+                end: i,
+                raw,
+                remote: REMOTE_IMPORT_PATTERN.test(params),
+            });
+            continue;
+        }
+        i++;
+    }
+
+    return imports;
+};
 
 /**
  * Bundle CSS `@import`s and minify a stylesheet entry using LightningCSS.
@@ -37,9 +135,8 @@ const isRemoteImport = (rule: AtRule): boolean => REMOTE_IMPORT_PATTERN.test(rul
 export const bundleStyle = async (entryFile: string): Promise<StyleBundleOutput> => {
     const resolvedEntry = resolve(entryFile);
     const source = await readFile(resolvedEntry, 'utf8');
-    const root = parse(source);
-    const imports = root.nodes.filter(isImportRule);
-    const remoteImports = imports.filter(isRemoteImport);
+    const imports = findTopLevelImports(source);
+    const remoteImports = imports.filter(rule => rule.remote);
 
     // Remote CSS imports must remain browser-side rather than be resolved as local files.
     if (imports.length > 0 && remoteImports.length === imports.length) {
@@ -56,7 +153,7 @@ export const bundleStyle = async (entryFile: string): Promise<StyleBundleOutput>
     let entrySourceOverride: string | undefined;
     let remotePrefix: Uint8Array = new Uint8Array();
     if (remoteImports.length > 0) {
-        const remoteCss = remoteImports.map(rule => `${rule.toString()};`).join('\n');
+        const remoteCss = remoteImports.map(rule => rule.raw).join('\n');
         remotePrefix = transform({
             filename: resolvedEntry,
             code: Buffer.from(remoteCss),
@@ -64,10 +161,14 @@ export const bundleStyle = async (entryFile: string): Promise<StyleBundleOutput>
             sourceMap: false,
             targets: CSS_TARGETS,
         }).code;
+        let cursor = 0;
+        let stripped = '';
         for (const rule of remoteImports) {
-            rule.remove();
+            stripped += source.slice(cursor, rule.start);
+            cursor = rule.end;
         }
-        entrySourceOverride = root.toString();
+        stripped += source.slice(cursor);
+        entrySourceOverride = stripped;
     }
 
     const importedFiles: Set<string> = new Set();
@@ -90,25 +191,5 @@ export const bundleStyle = async (entryFile: string): Promise<StyleBundleOutput>
     return {
         code: remotePrefix.length > 0 ? Buffer.concat([remotePrefix, code]) : code,
         importedFiles: [...importedFiles],
-    };
-};
-
-export const bundleGadgetStyle = async (entryFile: string): Promise<StyleBundleOutput> => {
-    const source = await readFile(entryFile, 'utf8');
-    const hasTailwindImport = parse(source).nodes.some(
-        node => isImportRule(node) && TAILWIND_IMPORT_PATTERN.test(node.params.trim()),
-    );
-    if (!hasTailwindImport) {
-        return bundleStyle(entryFile);
-    }
-    const result = await postcss([tailwindcss({ optimize: { minify: true } })]).process(source, {
-        from: entryFile,
-    });
-    return {
-        code: Buffer.from(result.css),
-        importedFiles: result.messages.flatMap(message => {
-            const file: unknown = message.file;
-            return message.type === 'dependency' && typeof file === 'string' ? [file] : [];
-        }),
     };
 };

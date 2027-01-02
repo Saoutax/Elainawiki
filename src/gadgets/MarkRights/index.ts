@@ -121,8 +121,45 @@ const extractUsername = (link: HTMLAnchorElement, userPrefixes: string[]): strin
 
     const GROUP_ORDER = Object.keys(USER_GROUPS);
     const BADGE_CLASS = 'markrights-badge';
+    const STYLE_ID = 'markrights-styles';
     const cache = new Map<string, CacheEntry>();
     const CACHE_TTL = 5 * 60 * 1000;
+    let stylesInjected = false;
+
+    const ensureStyles = (): void => {
+        if (stylesInjected || document.getElementById?.(STYLE_ID)) {
+            stylesInjected = true;
+            return;
+        }
+        const entries = Object.entries(USER_GROUPS);
+        const lightRules = entries
+            .map(([group, cfg]) => `.${BADGE_CLASS}--${group}{color:${cfg.color}}`)
+            .join('');
+        const darkRules = entries
+            .map(
+                ([group, cfg]) =>
+                    `:root:is(.skin-theme-clientpref-night,.skin-theme-clientpref-black) .${BADGE_CLASS}--${group}{color:${cfg.darkColor}}`,
+            )
+            .join('');
+        const osDarkRules = entries
+            .map(
+                ([group, cfg]) =>
+                    `:root.skin-theme-clientpref-os .${BADGE_CLASS}--${group}{color:${cfg.darkColor}}`,
+            )
+            .join('');
+        const style = document.createElement('style');
+        style.id = STYLE_ID;
+        style.textContent = [
+            `.${BADGE_CLASS}{font-size:85%;vertical-align:super;margin-left:2px;line-height:1}`,
+            `.${BADGE_CLASS}>span{cursor:help}`,
+            `.${BADGE_CLASS}>span+span{margin-left:1px}`,
+            lightRules,
+            darkRules,
+            `@media (prefers-color-scheme:dark){${osDarkRules}}`,
+        ].join('');
+        (document.head ?? document.documentElement)?.append?.(style);
+        stylesInjected = true;
+    };
 
     const getUserGroups = async (usernames: string[]): Promise<Map<string, string[]>> => {
         const uncached: string[] = [];
@@ -189,22 +226,23 @@ const extractUsername = (link: HTMLAnchorElement, userPrefixes: string[]): strin
             return null;
         }
 
+        ensureStyles();
+
         const sup = document.createElement('sup');
         sup.className = BADGE_CLASS;
-        sup.style.cssText = 'font-size:85%;vertical-align:super;margin-left:2px;line-height:1';
 
         [...groups]
             .sort((a, b) => GROUP_ORDER.indexOf(a) - GROUP_ORDER.indexOf(b))
-            .forEach((group, i) => {
+            .forEach(group => {
                 const cfg = USER_GROUPS[group];
                 if (!cfg) {
                     return;
                 }
                 const span = Object.assign(document.createElement('span'), {
+                    className: `${BADGE_CLASS}--${group}`,
                     textContent: cfg.label,
                     title: cfg.name,
                 });
-                span.style.cssText = `color:${cfg.color};color:light-dark(${cfg.color},${cfg.darkColor});cursor:help${i ? ';margin-left:1px' : ''}`;
                 sup.append(span);
             });
 

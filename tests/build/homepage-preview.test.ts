@@ -10,7 +10,10 @@ it('styles the homepage and switches character tabs without ResourceLoader', asy
     const { window } = new JSDOM(fragment, { runScripts: 'dangerously' });
     try {
         const { document } = window;
-        expect(document.querySelector('style')?.textContent).toContain('.journal-masthead');
+        const styleText = document.querySelector('style')?.textContent ?? '';
+        expect(styleText).toContain('.journal-masthead');
+        expect(styleText).not.toContain('@layer');
+        expect(styleText).not.toContain('@property');
         expect(document.querySelector('script[src],link[rel="stylesheet"]')).toBeNull();
         const tabs = document.querySelectorAll<HTMLButtonElement>('[role="tab"]');
         const panels = document.querySelectorAll<HTMLElement>('[role="tabpanel"]');

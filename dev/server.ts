@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { consola } from 'consola';
 import { z } from 'zod';
 import { bundleScript } from '../scripts/bundler/script';
-import { bundleGadgetStyle } from '../scripts/bundler/style';
+import { bundleStyle } from '../scripts/bundler/style';
 import { PATHS } from '../scripts/config/constants';
 import { resolveGadgetBuildPlan } from '../scripts/gadgets/loader';
 import { collectHtmlEntries, renderHtmlPage } from '../scripts/html/render';
@@ -30,7 +30,7 @@ const previewConfig = z.object({ gadgets: z.array(z.string()).default([]) }).str
 const [entries, { enabledGadgets }, site, client, previewStyle] = await Promise.all([
     collectHtmlEntries(),
     resolveGadgetBuildPlan(),
-    bundleGadgetStyle(join(PATHS.gadgets, 'SiteStyles', 'index.css')),
+    bundleStyle(join(PATHS.gadgets, 'SiteStyles', 'index.css')),
     bundleScript(fileURLToPath(new URL('./client.ts', import.meta.url)), { isPackage: false }),
     readFile(new URL('./preview.css', import.meta.url)),
 ]);
@@ -88,7 +88,7 @@ const buildPreview = async (name: string, entry: string): Promise<string> => {
             files.map(async ({ srcFile, outName, isPackage, dependencies }, index) => {
                 const stylesheet = outName.endsWith('.css');
                 const { code } = stylesheet
-                    ? await bundleGadgetStyle(srcFile)
+                    ? await bundleStyle(srcFile)
                     : await bundleScript(srcFile, { isPackage, dependencies });
                 const url = `/_dev/${encodeURIComponent(name)}/${index}/${encodeURIComponent(outName)}`;
                 return { stylesheet, url, code };

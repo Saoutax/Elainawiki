@@ -8,7 +8,7 @@ import { renderDescription, renderMessage } from '../gadgets/messages';
 import { collectHtmlEntries, renderHtmlPageWithSources } from '../html/render';
 import { publishBuild } from './publish';
 import { bundleScript } from './script';
-import { bundleGadgetStyle, bundleStyle } from './style';
+import { bundleStyle } from './style';
 import { wrapCode } from './wrap';
 
 interface BuildTarget {
@@ -19,7 +19,7 @@ interface BuildTarget {
 
 interface FileTask extends BuildTarget {
     srcFile: string;
-    kind: 'script' | 'css' | 'gadget-style' | 'json' | 'html';
+    kind: 'script' | 'css' | 'json' | 'html';
     isPackage?: boolean | undefined;
     dependencies?: readonly string[] | undefined;
 }
@@ -113,9 +113,8 @@ const executeTask = async (
         const parsed = JSON.parse(await readFile(task.srcFile, 'utf8')) as unknown;
         wrapped = Buffer.from(JSON.stringify(parsed));
         extraModules = [];
-    } else if (kind === 'css' || kind === 'gadget-style') {
-        const bundle = kind === 'gadget-style' ? bundleGadgetStyle : bundleStyle;
-        const result = await bundle(task.srcFile);
+    } else if (kind === 'css') {
+        const result = await bundleStyle(task.srcFile);
         wrapped = wrapCode(result.code, 'css');
         extraModules = result.importedFiles.filter(isUnderSrc).map(toRepoRelative);
     } else {
@@ -140,7 +139,7 @@ const executeTask = async (
 
 const gadgetFileKind = (filename: string): FileTask['kind'] => {
     if (filename.endsWith('.css')) {
-        return 'gadget-style';
+        return 'css';
     }
     return filename.endsWith('.json') ? 'json' : 'script';
 };

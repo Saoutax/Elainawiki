@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { type ComponentType, createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { bundleScript } from '../bundler/script';
-import { bundleGadgetStyle } from '../bundler/style';
+import { bundleStyle } from '../bundler/style';
 import { PATHS } from '../config/constants';
 
 interface HtmlEntry {
@@ -71,7 +71,7 @@ export const renderHtmlPageWithSources = async (entry: string): Promise<Rendered
     const dir = dirname(entry);
     const files = await readdir(dir);
     const [style, script] = await Promise.all([
-        files.includes('index.css') ? bundleGadgetStyle(join(dir, 'index.css')) : undefined,
+        files.includes('index.css') ? bundleStyle(join(dir, 'index.css')) : undefined,
         files.includes('client.ts')
             ? bundleScript(join(dir, 'client.ts'), { isPackage: false })
             : undefined,

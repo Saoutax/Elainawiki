@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { bundleGadgetStyle, bundleStyle } from '../../scripts/bundler/style';
+import { bundleStyle } from '../../scripts/bundler/style';
 
 let root: string;
 
@@ -55,11 +55,23 @@ describe('bundler/style', () => {
         expect(importedFiles.some(file => file.endsWith('tokens.css'))).toBe(true);
     });
 
-    it('does not treat commented-out Tailwind @import as Tailwind usage', async () => {
+    it('ignores commented-out @import rules and bundles local imports cleanly with LightningCSS', async () => {
+        const partial = join(root, 'partial.css');
         const entry = join(root, 'commented.css');
-        await writeFile(entry, '/* @import "tailwindcss"; */\n.demo { color: green; }');
+        await writeFile(partial, '.demo { color: green; &:hover { color: blue; } }');
+        await writeFile(
+            entry,
+            [
+                '/* @import url("https://example.invalid/ignored.css"); */',
+                '@import "./partial.css";',
+            ].join('\n'),
+        );
 
-        const { code } = await bundleGadgetStyle(entry);
-        expect(Buffer.from(code).toString('utf8')).toBe('.demo{color:green}');
+        const { code, importedFiles } = await bundleStyle(entry);
+        const css = Buffer.from(code).toString('utf8');
+        expect(css).not.toContain('ignored.css');
+        expect(css).toContain('.demo{color:green}');
+        expect(css).toContain('.demo:hover{color:#00f}');
+        expect(importedFiles.some(file => file.endsWith('partial.css'))).toBe(true);
     });
 });

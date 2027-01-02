@@ -108,17 +108,35 @@ describe('MarkRights', () => {
                 observe() {}
             },
         );
+        const injectedStyles: Array<{ id?: string; textContent?: string }> = [];
+        const createdSpans: Array<{ className?: string; textContent?: string; title?: string }> =
+            [];
         vi.stubGlobal('document', {
             body: {},
-            querySelectorAll: () => links.filter(link => !link.dataset.gp),
-            createElement: () => ({
-                className: '',
-                style: {},
-                append() {},
-                cloneNode() {
-                    return { className: this.className };
+            head: {
+                append(node: { id?: string; textContent?: string }) {
+                    injectedStyles.push(node);
                 },
-            }),
+            },
+            getElementById: (id: string) => injectedStyles.find(node => node.id === id) ?? null,
+            querySelectorAll: () => links.filter(link => !link.dataset.gp),
+            createElement: (tag: string) => {
+                const node = {
+                    tagName: tag.toUpperCase(),
+                    id: '',
+                    className: '',
+                    textContent: '',
+                    title: '',
+                    style: {},
+                    append(child: { className?: string; textContent?: string; title?: string }) {
+                        createdSpans.push(child);
+                    },
+                    cloneNode() {
+                        return { className: this.className };
+                    },
+                };
+                return node;
+            },
         });
         const get = vi.fn<(params: { ususers: string }) => Promise<unknown>>(async () => ({
             query: {
@@ -155,6 +173,21 @@ describe('MarkRights', () => {
         expect(ipLink.dataset.gp).toBe('1');
         expect(ipLink.nextElementSibling).toBeNull();
         expect(withFootnote.nextElementSibling?.classList?.contains('markrights-badge')).toBe(true);
+        expect(injectedStyles).toHaveLength(1);
+        expect(injectedStyles[0]?.id).toBe('markrights-styles');
+        expect(injectedStyles[0]?.textContent).toContain('.markrights-badge--sysop{color:#d81b60}');
+        expect(injectedStyles[0]?.textContent).toContain(
+            ':root:is(.skin-theme-clientpref-night,.skin-theme-clientpref-black) .markrights-badge--sysop{color:#ff7597}',
+        );
+        expect(injectedStyles[0]?.textContent).toContain(
+            '@media (prefers-color-scheme:dark){:root.skin-theme-clientpref-os .markrights-badge--bureaucrat{color:#b388ff}',
+        );
+        expect(injectedStyles[0]?.textContent).not.toContain('light-dark(');
+        expect(createdSpans.map(span => span.className)).toEqual([
+            'markrights-badge--sysop',
+            'markrights-badge--patroller',
+            'markrights-badge--bureaucrat',
+        ]);
 
         // Subsequent mutations should NOT re-query already processed links.
         observe?.([{ addedNodes: [ipLink] }]);
