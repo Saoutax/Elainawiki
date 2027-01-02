@@ -1,45 +1,65 @@
+:root {
+    --elaina-extiw-color: #006d56;
+    --elaina-disambig-color: #9c420e;
+    --elaina-disambig-visited-color: #923b0f;
+}
+
+:root:is(.skin-theme-clientpref-night, .skin-theme-clientpref-black) {
+    --elaina-extiw-color: #62e3bf;
+    --elaina-disambig-color: #ffb482;
+    --elaina-disambig-visited-color: #edaa82;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root.skin-theme-clientpref-os {
+        --elaina-extiw-color: #62e3bf;
+        --elaina-disambig-color: #ffb482;
+        --elaina-disambig-visited-color: #edaa82;
+    }
+}
+
 /* Use darker link colors on light article backgrounds and brighter ones on dark surfaces. */
 a.extiw:not([href*='elaina.miraheze.org'], .heimu *),
 a.extiw:not([href*='elaina.miraheze.org'], .heimu *):visited,
-body.heimu_toggle_on span.heimu a.extiw:not([href*='elaina.miraheze.org']),
-body.heimu_toggle_on a.extiw:not([href*='elaina.miraheze.org']) span.heimu {
-    color: light-dark(#006d56, #62e3bf);
+body.heimu_toggle_on .heimu a.extiw:not([href*='elaina.miraheze.org']),
+body.heimu_toggle_on a.extiw:not([href*='elaina.miraheze.org']) .heimu {
+    color: var(--elaina-extiw-color);
 }
 
 a.mw-disambig:not(.heimu *),
 body.heimu_toggle_on .heimu a.mw-disambig,
 body.heimu_toggle_on a.mw-disambig .heimu {
-    color: light-dark(#9c420e, #ffb482);
+    color: var(--elaina-disambig-color);
 }
 
 a.mw-disambig:not(.heimu *):visited,
 body.heimu_toggle_on .heimu a.mw-disambig:visited,
 body.heimu_toggle_on a.mw-disambig:visited .heimu {
-    color: light-dark(#923b0f, #edaa82);
+    color: var(--elaina-disambig-visited-color);
 }
 
 /* Revealed spoilers still have a dark background, regardless of the page theme. */
 body:not(.heimu_toggle_on)
-    .heimu:is(:hover, :focus-within)
+    .heimu:is(:hover, :focus-within, :active)
     a.extiw:not([href*='elaina.miraheze.org']),
 body:not(.heimu_toggle_on)
-    .heimu:is(:hover, :focus-within)
+    .heimu:is(:hover, :focus-within, :active)
     a.extiw:not([href*='elaina.miraheze.org']):visited,
 body:not(.heimu_toggle_on)
-    a.extiw:not([href*='elaina.miraheze.org']):is(:hover, :focus-visible)
+    a.extiw:not([href*='elaina.miraheze.org']):is(:hover, :focus-visible, :active)
     .heimu,
 body:not(.heimu_toggle_on)
-    a.extiw:not([href*='elaina.miraheze.org']):is(:hover, :focus-visible):visited
+    a.extiw:not([href*='elaina.miraheze.org']):is(:hover, :focus-visible, :active):visited
     .heimu {
     color: #a1ffe6;
 }
 
-body:not(.heimu_toggle_on) .heimu:is(:hover, :focus-within) a.mw-disambig,
-body:not(.heimu_toggle_on) a.mw-disambig:is(:hover, :focus-visible) .heimu {
+body:not(.heimu_toggle_on) .heimu:is(:hover, :focus-within, :active) a.mw-disambig,
+body:not(.heimu_toggle_on) a.mw-disambig:is(:hover, :focus-visible, :active) .heimu {
     color: #ffdec4;
 }
 
-body:not(.heimu_toggle_on) .heimu:is(:hover, :focus-within) a.mw-disambig:visited,
-body:not(.heimu_toggle_on) a.mw-disambig:is(:hover, :focus-visible):visited .heimu {
+body:not(.heimu_toggle_on) .heimu:is(:hover, :focus-within, :active) a.mw-disambig:visited,
+body:not(.heimu_toggle_on) a.mw-disambig:is(:hover, :focus-visible, :active):visited .heimu {
     color: #ffe0cc;
 }

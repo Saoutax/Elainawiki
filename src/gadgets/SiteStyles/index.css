@@ -1,33 +1,59 @@
-@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;700&display=swap');
-
 /* 底部 CC 图标 */
 #footer-copyrightico img {
     content: url('https://static.wikitide.net/elainawiki/4/4b/CC_BY-NC-SA.svg');
 }
+
 :root {
     color-scheme: light;
-    --elaina-paper: light-dark(#fcfaf7, #222029);
-    --elaina-sheet: light-dark(#fff8e9, #2c2730);
-    --elaina-ink: light-dark(#2d2930, #f4e9df);
-    --elaina-muted: light-dark(#655656, #cbbcc1);
-    --elaina-line: light-dark(#b19a7b, #786675);
-    --elaina-accent: light-dark(#664756, #e7bdd0);
-    --elaina-visited: light-dark(#765574, #d4b4e1);
-    --elaina-on-accent: light-dark(#fff8ec, #302330);
-    --elaina-foil: light-dark(#906540, #ddba90);
+    --elaina-paper: #fcfaf7;
+    --elaina-sheet: #fff8e9;
+    --elaina-ink: #2d2930;
+    --elaina-muted: #655656;
+    --elaina-line: #b19a7b;
+    --elaina-accent: #664756;
+    --elaina-visited: #765574;
+    --elaina-on-accent: #fff8ec;
+    --elaina-foil: #906540;
     --elaina-rule: color-mix(in srgb, var(--elaina-line) 55%, var(--elaina-sheet));
     --elaina-accent-hover: color-mix(in srgb, var(--elaina-accent) 80%, var(--elaina-ink));
     --elaina-accent-active: color-mix(in srgb, var(--elaina-accent) 64%, var(--elaina-ink));
+    --elaina-article-link: #995078;
+    --elaina-article-link-visited: #79578f;
+    --elaina-article-link-hover: #b34378;
     --elaina-serif: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', SimSun, serif;
 }
 
 :root:is(.skin-theme-clientpref-night, .skin-theme-clientpref-black) {
     color-scheme: dark;
+    --elaina-paper: #222029;
+    --elaina-sheet: #2c2730;
+    --elaina-ink: #f4e9df;
+    --elaina-muted: #cbbcc1;
+    --elaina-line: #786675;
+    --elaina-accent: #e7bdd0;
+    --elaina-visited: #d4b4e1;
+    --elaina-on-accent: #302330;
+    --elaina-foil: #ddba90;
+    --elaina-article-link: #f3a8ce;
+    --elaina-article-link-visited: #cbb1ed;
+    --elaina-article-link-hover: #ffc9e3;
 }
 
 @media (prefers-color-scheme: dark) {
     :root.skin-theme-clientpref-os {
         color-scheme: dark;
+        --elaina-paper: #222029;
+        --elaina-sheet: #2c2730;
+        --elaina-ink: #f4e9df;
+        --elaina-muted: #cbbcc1;
+        --elaina-line: #786675;
+        --elaina-accent: #e7bdd0;
+        --elaina-visited: #d4b4e1;
+        --elaina-on-accent: #302330;
+        --elaina-foil: #ddba90;
+        --elaina-article-link: #f3a8ce;
+        --elaina-article-link-visited: #cbb1ed;
+        --elaina-article-link-hover: #ffc9e3;
     }
 
     :root.skin-theme-clientpref-os.citizen-feature-pure-black-clientpref-1 {
@@ -54,9 +80,10 @@
 
 .mw-body-content
     .mw-parser-output
-    a:where(
+    a:link:where(
         :not(
             .new,
+            .extiw,
             .mw-selflink,
             .mw-file-description,
             .image,
@@ -70,30 +97,127 @@
             .oo-ui-buttonElement-button,
             .heimu,
             .heimu *,
+            :has(.heimu),
             .elaina-home *
         )
     ) {
-    &:link {
-        color: light-dark(#995078, #f3a8ce);
-    }
-    &:visited {
-        color: light-dark(#79578f, #cbb1ed);
-    }
-    &:where(p *, li *, dd *, dt *) {
-        text-decoration: underline 1px color-mix(in srgb, currentColor 40%, transparent);
-        text-underline-offset: 0.18em;
-    }
-    &:hover,
-    &:focus-visible {
-        color: light-dark(#b34378, #ffc9e3);
-        text-decoration-color: currentColor;
-    }
-    &:active {
-        color: var(--elaina-accent-active);
-    }
+    color: var(--elaina-article-link);
 }
 
-.mw-body-content .mw-parser-output :where(a, summary, button):focus-visible:not(.elaina-home *) {
+.mw-body-content
+    .mw-parser-output
+    a:visited:where(
+        :not(
+            .new,
+            .extiw,
+            .mw-selflink,
+            .mw-file-description,
+            .image,
+            .mw-ui-button,
+            [role='button'],
+            nav *,
+            .navbox *,
+            sup *,
+            .mw-disambig,
+            .cdx-button,
+            .oo-ui-buttonElement-button,
+            .heimu,
+            .heimu *,
+            :has(.heimu),
+            .elaina-home *
+        )
+    ) {
+    color: var(--elaina-article-link-visited);
+}
+
+.mw-body-content
+    .mw-parser-output
+    a:where(
+        :not(
+            .new,
+            .extiw,
+            .mw-selflink,
+            .mw-file-description,
+            .image,
+            .mw-ui-button,
+            [role='button'],
+            nav *,
+            .navbox *,
+            sup *,
+            .mw-disambig,
+            .cdx-button,
+            .oo-ui-buttonElement-button,
+            .heimu,
+            .heimu *,
+            :has(.heimu),
+            .elaina-home *
+        )
+    ):where(p *, li *, dd *, dt *) {
+    text-decoration: underline 1px color-mix(in srgb, currentColor 40%, transparent);
+    text-underline-offset: 0.18em;
+}
+
+.mw-body-content
+    .mw-parser-output
+    a:is(:hover, :focus-visible):where(
+        :not(
+            .new,
+            .extiw,
+            .mw-selflink,
+            .mw-file-description,
+            .image,
+            .mw-ui-button,
+            [role='button'],
+            nav *,
+            .navbox *,
+            sup *,
+            .mw-disambig,
+            .cdx-button,
+            .oo-ui-buttonElement-button,
+            .heimu,
+            .heimu *,
+            :has(.heimu),
+            .elaina-home *
+        )
+    ) {
+    color: var(--elaina-article-link-hover);
+    text-decoration-color: currentColor;
+}
+
+.mw-body-content
+    .mw-parser-output
+    a:active:where(
+        :not(
+            .new,
+            .extiw,
+            .mw-selflink,
+            .mw-file-description,
+            .image,
+            .mw-ui-button,
+            [role='button'],
+            nav *,
+            .navbox *,
+            sup *,
+            .mw-disambig,
+            .cdx-button,
+            .oo-ui-buttonElement-button,
+            .heimu,
+            .heimu *,
+            :has(.heimu),
+            .elaina-home *
+        )
+    ) {
+    color: var(--elaina-accent-active);
+}
+
+.mw-body-content
+    .mw-parser-output
+    :where(a, summary, button):focus-visible:not(
+        .cdx-button,
+        .oo-ui-buttonElement-button,
+        .mw-ui-button,
+        .elaina-home *
+    ) {
     outline: 2px solid var(--elaina-accent);
     outline-offset: 3px;
 }
@@ -113,7 +237,7 @@
     background-color: var(--elaina-paper);
 }
 
-.mw-body-content .mw-parser-output :where(.ambox, .infoBoxContent) {
+.mw-body-content .mw-parser-output .ambox {
     color: var(--elaina-ink);
     background-color: var(--elaina-sheet);
     border-block-color: var(--elaina-line);

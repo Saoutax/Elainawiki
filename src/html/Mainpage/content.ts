@@ -1,5 +1,5 @@
 export const wikiUrl = (title: string): string =>
-    `https://elaina.miraheze.org/wiki/${encodeURIComponent(title.replaceAll(' ', '_'))}`;
+    `/wiki/${encodeURIComponent(title.replaceAll(' ', '_'))}`;
 
 const filePage = (filename: string): string => wikiUrl(`File:${filename}`);
 const wikiImage = (path: string): string => `https://static.wikitide.net/elainawiki/${path}`;

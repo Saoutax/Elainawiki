@@ -1,3 +1,59 @@
+:root {
+    color-scheme: light;
+    --elaina-paper: #fcfaf7;
+    --elaina-sheet: #fff8e9;
+    --elaina-ink: #2d2930;
+    --elaina-muted: #655656;
+    --elaina-line: #b19a7b;
+    --elaina-accent: #664756;
+    --elaina-visited: #765574;
+    --elaina-on-accent: #fff8ec;
+    --elaina-foil: #906540;
+    --elaina-rule: color-mix(in srgb, var(--elaina-line) 55%, var(--elaina-sheet));
+    --elaina-accent-hover: color-mix(in srgb, var(--elaina-accent) 80%, var(--elaina-ink));
+    --elaina-accent-active: color-mix(in srgb, var(--elaina-accent) 64%, var(--elaina-ink));
+    --elaina-serif: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', SimSun, serif;
+}
+
+:root:is(.skin-theme-clientpref-night, .skin-theme-clientpref-black) {
+    color-scheme: dark;
+    --elaina-paper: #222029;
+    --elaina-sheet: #2c2730;
+    --elaina-ink: #f4e9df;
+    --elaina-muted: #cbbcc1;
+    --elaina-line: #786675;
+    --elaina-accent: #e7bdd0;
+    --elaina-visited: #d4b4e1;
+    --elaina-on-accent: #302330;
+    --elaina-foil: #ddba90;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root.skin-theme-clientpref-os {
+        color-scheme: dark;
+        --elaina-paper: #222029;
+        --elaina-sheet: #2c2730;
+        --elaina-ink: #f4e9df;
+        --elaina-muted: #cbbcc1;
+        --elaina-line: #786675;
+        --elaina-accent: #e7bdd0;
+        --elaina-visited: #d4b4e1;
+        --elaina-on-accent: #302330;
+        --elaina-foil: #ddba90;
+    }
+
+    :root.skin-theme-clientpref-os.citizen-feature-pure-black-clientpref-1 {
+        --elaina-paper: #000;
+        --elaina-sheet: #19171c;
+    }
+}
+
+:root.skin-theme-clientpref-black,
+:root.skin-theme-clientpref-night.citizen-feature-pure-black-clientpref-1 {
+    --elaina-paper: #000;
+    --elaina-sheet: #19171c;
+}
+
 .patroller-show,
 .sysop-show,
 .interface-admin-show {

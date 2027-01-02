@@ -55,7 +55,7 @@ const Story = () => (
                 </h2>
                 <p>{story.introduction}</p>
                 <blockquote className="journal-quote">{story.quote}</blockquote>
-                <div className="journal-actions tw:flex tw:flex-wrap tw:justify-center tw:gap-x-4.5 tw:gap-y-1.75">
+                <div className="journal-actions">
                     <a href="#elaina">从零了解伊蕾娜</a>
                     <a href="#books">全部书目总览</a>
                 </div>
@@ -81,13 +81,7 @@ const CharacterCards = () => (
     <div className="journal-characters" data-journal-characters="">
         <div className="journal-char-nav" aria-label="旅途角色切换" hidden>
             {characters.map(({ id, name, portrait }) => (
-                <button
-                    className="tw:motion-safe:hover:-translate-y-px"
-                    key={id}
-                    type="button"
-                    id={`tab-${id}`}
-                    data-journal-tab={id}
-                >
+                <button key={id} type="button" id={`tab-${id}`} data-journal-tab={id}>
                     <img src={portrait} width={34} height={34} alt="" loading="lazy" />
                     <span>{name}</span>
                 </button>
@@ -161,10 +155,7 @@ const Bookshelf = () => (
             <span data-en="BOOKS">书目导览</span>
         </h2>
         <div className="journal-books-layout">
-            <div
-                className="journal-book-covers tw:grid tw:grid-cols-3 tw:gap-2.5"
-                aria-label="正篇封面"
-            >
+            <div className="journal-book-covers" aria-label="正篇封面">
                 {books.covers.map(({ volume, detail, image }) => (
                     <a key={volume} href={detail} aria-label={`查看第 ${volume} 卷封面`}>
                         <img src={image} alt="" loading="lazy" />

@@ -1,49 +1,50 @@
-.heimu,
-.colormu,
-.heimu rt,
-.colormu rt {
-    transition-property: all !important;
+@media (prefers-reduced-motion: no-preference) {
+    .heimu,
+    .colormu,
+    .heimu rt,
+    .colormu rt {
+        transition-property: color, background-color;
+    }
 }
 
 body.heimu_toggle_on .heimu,
 body.heimu_toggle_on .heimu rt {
-    color: rgb(44 62 80 / 80%);
-    background-color: rgb(37 37 37 / 13%);
+    color: var(--elaina-ink, #2d2930);
+    background-color: color-mix(in srgb, var(--elaina-ink, #2d2930) 12%, transparent);
 }
 
-body.heimu_toggle_on .heimu:hover,
-body.heimu_toggle_on .heimu:active {
-    color: revert;
+body.heimu_toggle_on .heimu:is(:hover, :focus-within, :active) {
+    color: var(--elaina-ink, #2d2930);
+    background-color: color-mix(in srgb, var(--elaina-ink, #2d2930) 18%, transparent);
 }
 
-body.heimu_toggle_on span.heimu a,
-body.heimu_toggle_on a span.heimu,
-body.heimu_toggle_on span.heimu a.mw-disambig,
-body.heimu_toggle_on span.heimu a.mw-redirect {
-    color: #0645ad;
+body.heimu_toggle_on .heimu a,
+body.heimu_toggle_on a .heimu,
+body.heimu_toggle_on :where(span.heimu) a.mw-redirect {
+    color: var(--color-link, var(--elaina-accent, #664756));
 }
 
-body.heimu_toggle_on span.heimu a:visited,
-body.heimu_toggle_on a:visited span.heimu {
-    color: #0b0080;
+body.heimu_toggle_on .heimu a:visited,
+body.heimu_toggle_on a:visited .heimu {
+    color: var(--color-link--visited, var(--elaina-visited, #765574));
 }
 
-body.heimu_toggle_on span.heimu a.new,
-body.heimu_toggle_on a.new span.heimu {
-    color: #ba0000;
+body.heimu_toggle_on .heimu a.new,
+body.heimu_toggle_on a.new .heimu {
+    color: var(--color-link-red, #9b3546);
 }
 
-body.heimu_toggle_on span.heimu a.new:visited,
-body.heimu_toggle_on a.new:visited span.heimu {
-    color: #a55858;
+body.heimu_toggle_on .heimu a.new:visited,
+body.heimu_toggle_on a.new:visited .heimu {
+    color: var(--color-link-red--visited, var(--color-link-red, #9b3546));
 }
 
-body.heimu_toggle_on span.heimu a.extiw,
-body.heimu_toggle_on a.extiw span.heimu {
-    color: #36b;
+body.heimu_toggle_on .heimu a.extiw,
+body.heimu_toggle_on a.extiw .heimu {
+    color: var(--color-link, var(--elaina-accent, #664756));
 }
 
-body.heimu_toggle_on span.heimu a.extiw:visited,
-body.heimu_toggle_on a.extiw:visited span.heimu {
-    color: #636;
+body.heimu_toggle_on .heimu a.extiw:visited,
+body.heimu_toggle_on a.extiw:visited .heimu {
+    color: var(--color-link--visited, var(--elaina-visited, #765574));
 }

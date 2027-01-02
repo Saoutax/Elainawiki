@@ -15,11 +15,11 @@ rb[data-id='template-ruby']::before,
 .heimu rt {
     --heimu-color: #252525;
     --heimu-text-color: #fff;
-    --heimu-link-color: #add8e6;
-    --heimu-visited-link-color: #c5cae9;
-    --heimu-new-link-color: #fcc;
-    --heimu-new-visited-link-color: #ef9a9a;
-    --heimu-extiw-visited-link-color: #d1c4e9;
+    --heimu-link-color: #b8e6ff;
+    --heimu-visited-link-color: #d6dcff;
+    --heimu-new-link-color: #ffd6d6;
+    --heimu-new-visited-link-color: #ffb3b3;
+    --heimu-extiw-visited-link-color: #e0d4ff;
 
     background-color: var(--heimu-color);
 }
@@ -28,60 +28,87 @@ rb[data-id='template-ruby']::before,
 .heimu a,
 a .heimu,
 a.new .heimu,
-span.heimu a:visited,
-span.heimu a.new,
-span.heimu a.external,
-span.heimu a.external:visited,
-span.heimu a.extiw,
-span.heimu a.extiw:visited,
-span.heimu a.mw-disambig,
-span.heimu a.mw-redirect {
-    transition: color 0.13s linear;
+.heimu a:visited,
+.heimu a.new,
+.heimu a.external,
+.heimu a.external:visited,
+.heimu a.extiw,
+.heimu a.extiw:visited,
+.heimu a.mw-disambig,
+.heimu a.mw-redirect {
     color: var(--heimu-color);
     /* NO TRANSPARENT!!! */
     text-shadow: none;
 }
 
-span.heimu:is(:hover, :focus-within),
-span.heimu:active {
+a:has(.heimu) {
+    text-decoration: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .heimu,
+    .heimu a,
+    a .heimu,
+    a.new .heimu,
+    .heimu a:visited,
+    .heimu a.new,
+    .heimu a.external,
+    .heimu a.external:visited,
+    .heimu a.extiw,
+    .heimu a.extiw:visited,
+    .heimu a.mw-disambig,
+    .heimu a.mw-redirect {
+        transition: color 0.13s linear;
+    }
+}
+
+.heimu:is(:hover, :focus-within, :active) {
     color: var(--heimu-text-color);
 }
 
-span.heimu:is(:hover, :focus-within) a,
-a:is(:hover, :focus-visible) span.heimu {
+.heimu:is(:hover, :focus-within, :active) a,
+a:is(:hover, :focus-visible, :active) .heimu {
     color: var(--heimu-link-color);
 }
 
-span.heimu:is(:hover, :focus-within) a:visited,
-a:visited:is(:hover, :focus-visible) span.heimu {
+.heimu:is(:hover, :focus-within, :active) a:visited,
+a:visited:is(:hover, :focus-visible, :active) .heimu {
     color: var(--heimu-visited-link-color);
 }
 
-span.heimu:is(:hover, :focus-within) a.new,
-a.new:is(:hover, :focus-visible) span.heimu {
+.heimu:is(:hover, :focus-within, :active) a.new,
+a.new:is(:hover, :focus-visible, :active) .heimu {
     color: var(--heimu-new-link-color);
 }
 
-span.heimu a.new:is(:hover, :focus-visible):visited,
-a.new:is(:hover, :focus-visible):visited span.heimu {
+.heimu:is(:hover, :focus-within, :active) a.new:visited,
+a.new:is(:hover, :focus-visible, :active):visited .heimu {
     color: var(--heimu-new-visited-link-color);
 }
 
-span.heimu:is(:hover, :focus-within) a.extiw:visited,
-a.extiw:visited:is(:hover, :focus-visible) span.heimu {
+.heimu:is(:hover, :focus-within, :active) a.extiw:visited,
+a.extiw:visited:is(:hover, :focus-visible, :active) .heimu {
     color: var(--heimu-extiw-visited-link-color);
 }
 
 /* 黑幕 暗色模式 */
-html.skin-theme-clientpref-night .heimu,
-html.skin-theme-clientpref-night .heimu rt {
-    --heimu-color: #5e6272;
+:root:is(.skin-theme-clientpref-night, .skin-theme-clientpref-black) .heimu,
+:root:is(.skin-theme-clientpref-night, .skin-theme-clientpref-black) .heimu rt {
+    --heimu-color: #404452;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root.skin-theme-clientpref-os .heimu,
+    :root.skin-theme-clientpref-os .heimu rt {
+        --heimu-color: #404452;
+    }
 }
 
 /* info类模板 */
 .infoBox {
     margin: 0 auto;
     width: 80%;
+    max-width: 100%;
     box-sizing: border-box;
 }
 
@@ -106,7 +133,18 @@ html.skin-theme-clientpref-night .heimu rt {
 }
 
 .infoBoxContent {
-    border: 1px solid #ddd;
+    border: 1px solid var(--elaina-line, #ddd);
     border-left-width: 0;
-    background: #fbfbfb;
+    background: var(--elaina-sheet, #fbfbfb);
+    color: var(--elaina-ink, inherit);
+}
+
+@media (max-width: 640px) {
+    .infoBox {
+        width: 100%;
+    }
+
+    .infoBoxText {
+        padding: 0.25em 0.6em;
+    }
 }
