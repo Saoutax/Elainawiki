@@ -16,5 +16,6 @@
     "src/types",
     "oxfmt.config.ts",
     "oxlint.config.ts"
-  ]
+  ],
+  "exclude": ["src/html/*/client.ts"]
 }

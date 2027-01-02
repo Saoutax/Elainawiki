@@ -89,6 +89,39 @@ describe('gadget discovery', () => {
             totalCount: 1,
         });
     });
+
+    it('rejects invalid gadget directory IDs, duplicate sections, and unsupported file extensions', async () => {
+        const gadgets = join(root, 'gadgets');
+        Object.assign(PATHS, { gadgets });
+        await mkdir(join(gadgets, 'section-Bad'), { recursive: true });
+        await writeFile(join(gadgets, 'Gadgets-definition-list.toml'), 'sections = []');
+        await writeFile(join(gadgets, 'section-Bad', 'definition.toml'), 'enable = false');
+        await expect(resolveGadgetBuildPlan()).rejects.toThrow('Invalid gadget ID');
+
+        await rm(join(gadgets, 'section-Bad'), { recursive: true, force: true });
+        await mkdir(join(gadgets, 'GoodA'), { recursive: true });
+        await writeFile(join(gadgets, 'GoodA', 'definition.toml'), 'files = ["GoodA.txt"]');
+        await writeFile(join(gadgets, 'GoodA', 'Gadget-GoodA.txt'), 'text');
+        await writeFile(
+            join(gadgets, 'Gadgets-definition-list.toml'),
+            stringify({
+                sections: [{ section: 'User', title: '用户', gadgets: ['GoodA'] }],
+            }),
+        );
+        await expect(resolveGadgetBuildPlan()).rejects.toThrow('Unsupported file extension');
+
+        await writeFile(join(gadgets, 'GoodA', 'definition.toml'), 'enable = false');
+        await writeFile(
+            join(gadgets, 'Gadgets-definition-list.toml'),
+            stringify({
+                sections: [
+                    { section: 'Dup', title: '一', gadgets: ['GoodA'] },
+                    { section: 'Dup', title: '二', gadgets: ['GoodA'] },
+                ],
+            }),
+        );
+        await expect(resolveGadgetBuildPlan()).rejects.toThrow('Duplicate section "Dup"');
+    });
 });
 
 const writeIndexFixture = async (

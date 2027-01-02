@@ -1,7 +1,9 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { Mwn } from 'mwn';
 import { z } from 'zod';
 import { MEDIAWIKI, WIKI_CONFIG } from '../config/constants';
 import type { DeployEnv } from '../config/schemas';
+import { sanitizeError } from '../error';
 import { type DeployUpdateItem, sha256 } from './diff';
 import { createReader, type WikiReader } from './reader';
 import { type Manifest, serializeState } from './state';
@@ -36,6 +38,10 @@ export interface WikiClient extends WikiReader {
 }
 
 const DEFAULT_CONCURRENCY = 5;
+const RATE_LIMIT_MAX_RETRIES = 5;
+const RATE_LIMIT_BASE_DELAY_MS = 2000;
+const RATE_LIMIT_MAX_DELAY_MS = 30_000;
+
 // Only generated descriptions can take over legacy wikitext on first publication.
 const descriptionTitle =
     /^MediaWiki:Gadget-(?!section-)[A-Za-z0-9_-]+(?:\/zh-(?:cn|hans|tw|hant|hk))?$/u;
@@ -55,6 +61,60 @@ const EditSuccessSchema = z.object({
         newrevid: z.number().int().positive().optional(),
     }),
 });
+
+const isRateLimitedError = (error: unknown): boolean =>
+    Boolean(error && typeof error === 'object' && 'code' in error && error.code === 'ratelimited');
+
+const readRetryAfterMs = (error: unknown): number | undefined => {
+    if (!error || typeof error !== 'object' || !('response' in error)) {
+        return undefined;
+    }
+    const response: unknown = error.response;
+    if (!response || typeof response !== 'object' || !('headers' in response)) {
+        return undefined;
+    }
+    const headers: unknown = response.headers;
+    if (!headers || typeof headers !== 'object' || !('retry-after' in headers)) {
+        return undefined;
+    }
+    const raw = Number(headers['retry-after']);
+    return Number.isFinite(raw) && raw > 0
+        ? Math.min(raw * 1000, RATE_LIMIT_MAX_DELAY_MS)
+        : undefined;
+};
+
+export interface RateLimitRetryOptions {
+    maxRetries?: number | undefined;
+    baseDelayMs?: number | undefined;
+    sleep?: ((ms: number) => Promise<void>) | undefined;
+}
+
+/**
+ * Retry MediaWiki `ratelimited` API errors (HTTP 200 responses that `mwn` does
+ * not automatically retry) with exponential backoff.
+ */
+export const withRateLimitRetry = async <T>(
+    operation: () => Promise<T>,
+    options: RateLimitRetryOptions = {},
+): Promise<T> => {
+    const maxRetries = options.maxRetries ?? RATE_LIMIT_MAX_RETRIES;
+    const baseDelayMs = options.baseDelayMs ?? RATE_LIMIT_BASE_DELAY_MS;
+    const sleep = options.sleep ?? (async (ms: number) => delay(ms));
+
+    for (let attempt = 0; ; attempt += 1) {
+        try {
+            return await operation();
+        } catch (error) {
+            if (!isRateLimitedError(error) || attempt >= maxRetries) {
+                throw sanitizeError(error);
+            }
+            const waitMs =
+                readRetryAfterMs(error) ??
+                Math.min(baseDelayMs * 2 ** attempt, RATE_LIMIT_MAX_DELAY_MS);
+            await sleep(waitMs);
+        }
+    }
+};
 
 const runBounded = async <T extends { title: string }>(
     items: T[],
@@ -80,7 +140,7 @@ const runBounded = async <T extends { title: string }>(
                 await worker(item);
                 succeeded.push(item.title);
             } catch (error) {
-                const message = error instanceof Error ? error.message : String(error);
+                const { message } = sanitizeError(error);
                 failures.push(`${item.title}: ${message}`);
             }
         }
@@ -110,13 +170,21 @@ export const verifyRetiredRevision = (
  * Initialize an authenticated `Mwn` client with validated credentials.
  */
 export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
-    const bot = await Mwn.init({
-        apiUrl: WIKI_CONFIG.apiUrl,
-        userAgent: `${WIKI_CONFIG.userAgent} ${env.USERAGENT}`,
-        username: WIKI_CONFIG.username,
-        password: env.PASSWORD,
-        maxRetries: WIKI_CONFIG.maxRetries,
-    });
+    let bot: Mwn;
+    try {
+        bot = await Mwn.init({
+            apiUrl: WIKI_CONFIG.apiUrl,
+            userAgent: `${WIKI_CONFIG.userAgent} ${env.USERAGENT}`,
+            username: WIKI_CONFIG.username,
+            password: env.PASSWORD,
+            maxRetries: WIKI_CONFIG.maxRetries,
+            defaultParams: {
+                assert: 'user',
+            },
+        });
+    } catch (error) {
+        throw sanitizeError(error);
+    }
 
     const reader = createReader(bot);
     const { readCurrent } = reader;
@@ -128,19 +196,21 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
         revision: number | undefined,
         contentModel?: 'html',
     ): Promise<number | undefined> => {
-        const response = await bot.request({
-            action: 'edit',
-            title,
-            text,
-            summary,
-            token: bot.csrfToken,
-            bot: true,
-            tags: 'Bot',
-            ...(revision === undefined
-                ? { createonly: true }
-                : { nocreate: true, baserevid: revision }),
-            ...(contentModel ? { contentmodel: contentModel } : {}),
-        });
+        const response = await withRateLimitRetry(async () =>
+            bot.request({
+                action: 'edit',
+                title,
+                text,
+                summary,
+                token: bot.csrfToken,
+                bot: true,
+                tags: 'Bot',
+                ...(revision === undefined
+                    ? { createonly: true }
+                    : { nocreate: true, baserevid: revision }),
+                ...(contentModel ? { contentmodel: contentModel } : {}),
+            }),
+        );
         const parsed = EditSuccessSchema.safeParse(response);
         if (!parsed.success) {
             throw new Error(`MediaWiki did not report a successful edit for ${title}.`);
@@ -231,7 +301,9 @@ export const createWikiClient = async (env: DeployEnv): Promise<WikiClient> => {
                     );
                 }
                 // MediaWiki deletion does not offer an atomic base revision check.
-                await bot.delete(item.title, item.summary, { tags: 'Bot' });
+                await withRateLimitRetry(async () =>
+                    bot.delete(item.title, item.summary, { tags: 'Bot' }),
+                );
             },
         );
         return {

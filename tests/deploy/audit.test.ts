@@ -79,3 +79,15 @@ it('discards an audit if a concurrent deployment changed the manifest', async ()
     vi.spyOn(reader, 'fetchDeploymentState').mockResolvedValueOnce({ revision: 1, pages: {} });
     await expect(auditDeployment({}, {}, reader)).rejects.toThrow('changed during audit');
 });
+
+it('does not fail audit when a retired Html page is edited or removed online', async () => {
+    const reader: WikiReader = {
+        fetchDeploymentState: async () => ({
+            revision: 1,
+            pages: { 'Html:Retired': { hash } },
+        }),
+        readCurrent: async () => undefined,
+        readPages: async () => new Map([['Html:Retired', undefined]]),
+    };
+    await expect(auditDeployment({}, {}, reader)).resolves.toBeUndefined();
+});

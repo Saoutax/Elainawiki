@@ -33,16 +33,20 @@ export const renderGadgetsDefinition = (
     const lines: string[] = ['{{Gadgets-definition-top}}', ''];
 
     for (const section of list) {
-        lines.push(`== ${section.section} ==`);
+        const enabledLines: string[] = [];
 
         for (const name of section.gadgets) {
             const setting = byName.get(name);
             if (setting?.enable) {
-                lines.push(formatDefinitionLine(setting));
+                enabledLines.push(formatDefinitionLine(setting));
             }
         }
 
-        lines.push('');
+        if (enabledLines.length === 0) {
+            continue;
+        }
+
+        lines.push(`== ${section.section} ==`, ...enabledLines, '');
     }
 
     return `${lines.join('\n')}\n`;

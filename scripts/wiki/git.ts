@@ -100,23 +100,50 @@ export const formatCommitSummary = (
         return full;
     }
 
-    const withAuthorOnly = buildSummary(message, []);
-    const activeCoAuthors = withAuthorOnly.length <= maxLength ? coAuthorMentions : [];
-    const suffix =
-        activeCoAuthors.length > 0
-            ? `]], authored by ${authorMention} (co-authored by ${activeCoAuthors.join(', ')})`
-            : `]], authored by ${authorMention}`;
     const prefix = `Git commit: [[git:commit/${info.hash}|`;
+    const formatSuffix = (coList: string[]): string =>
+        coList.length > 0
+            ? `]], authored by ${authorMention} (co-authored by ${coList.join(', ')})`
+            : `]], authored by ${authorMention}`;
+
+    const minMessageBudget = Math.min(message.length, 4);
+    const activeCoAuthors: string[] = [];
+    for (const mention of coAuthorMentions) {
+        const candidate = [...activeCoAuthors, mention];
+        if (prefix.length + minMessageBudget + formatSuffix(candidate).length <= maxLength) {
+            activeCoAuthors.push(mention);
+        } else {
+            break;
+        }
+    }
+
+    const suffix = formatSuffix(activeCoAuthors);
     const availableForMsg = maxLength - prefix.length - suffix.length;
 
     if (availableForMsg >= message.length) {
         return `${prefix}${message}${suffix}`;
     }
     if (availableForMsg > 3) {
-        return `${prefix}${message.slice(0, availableForMsg - 3).trimEnd()}...${suffix}`;
+        const budget = availableForMsg - 3;
+        const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+        let truncated = '';
+        for (const { segment } of segmenter.segment(message)) {
+            if (truncated.length + segment.length > budget) {
+                break;
+            }
+            truncated += segment;
+        }
+        return `${prefix}${truncated.trimEnd()}...${suffix}`;
+    }
+    if (availableForMsg >= 1) {
+        return `${prefix}${'.'.repeat(Math.min(3, availableForMsg))}${suffix}`;
     }
 
-    return `${prefix}...${suffix}`.slice(0, maxLength);
+    const fallbackLink = `${prefix}...]]`;
+    if (fallbackLink.length <= maxLength) {
+        return fallbackLink;
+    }
+    return `Git commit: ${info.hash.slice(0, 7)}`.slice(0, maxLength);
 };
 
 export interface GitSummaryResolver {
@@ -126,7 +153,7 @@ export interface GitSummaryResolver {
 
 /**
  * Create a cached resolver that queries the latest Git commit per source pathspec
- * using `.mailmap` and `scripts/config/bot-authors.json`.
+ * using `.mailmap` and `scripts/config/bot-authors.yaml`.
  */
 export const createGitSummaryResolver = (): GitSummaryResolver => {
     const git = simpleGit();
@@ -142,7 +169,7 @@ export const createGitSummaryResolver = (): GitSummaryResolver => {
             return '';
         }
         try {
-            const mapped = await git.raw(['check-mailmap', ...entries]);
+            const mapped = await git.raw(['check-mailmap', '--', ...entries]);
             return mapped
                 .split(/\r?\n/)
                 .map(line => line.trim())

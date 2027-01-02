@@ -2,6 +2,7 @@ import process from 'node:process';
 import { defineCommand, runMain } from 'citty';
 import { consola } from 'consola';
 import { buildAll, planBuild } from './bundler';
+import { sanitizeError } from './error';
 import { deploy } from './wiki/deploy';
 
 const validateCommand = defineCommand({
@@ -53,6 +54,11 @@ const deployCommand = defineCommand({
             default: true,
             description: 'Delete removed/disabled wiki pages (use --no-delete to skip)',
         },
+        'allow-dirty': {
+            type: 'boolean',
+            default: false,
+            description: 'Allow deploying from a dirty local git working tree',
+        },
     },
     run: async ({ args }) => {
         await deploy({
@@ -60,6 +66,7 @@ const deployCommand = defineCommand({
             dryRun: args['dry-run'],
             skipBuild: !args.build,
             allowDelete: args.delete,
+            allowDirty: args['allow-dirty'],
         });
     },
 });
@@ -77,6 +84,6 @@ const main = defineCommand({
 });
 
 void runMain(main).catch((error: unknown) => {
-    consola.error(error);
+    consola.error(sanitizeError(error));
     process.exitCode = 1;
 });

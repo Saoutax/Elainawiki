@@ -12,15 +12,26 @@ import { resolveGadgetBuildPlan } from '../scripts/gadgets/loader';
 import { collectHtmlEntries, renderHtmlPage } from '../scripts/html/render';
 import { renderIndex, renderPreview } from './preview';
 
+const parsePreviewPort = (raw: string | undefined): number => {
+    if (raw === undefined || raw.trim() === '') {
+        return 4173;
+    }
+    const parsed = Number(raw);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65_535) {
+        throw new Error(`Invalid ELAINA_PREVIEW_PORT "${raw}": expected an integer in 1..65535`);
+    }
+    return parsed;
+};
+
 const host = '127.0.0.1';
-const port = Number(process.env.ELAINA_PREVIEW_PORT ?? 4173);
+const port = parsePreviewPort(process.env.ELAINA_PREVIEW_PORT);
 const revision = String(Date.now());
 const previewConfig = z.object({ gadgets: z.array(z.string()).default([]) }).strict();
 const [entries, { enabledGadgets }, site, client, previewStyle] = await Promise.all([
     collectHtmlEntries(),
     resolveGadgetBuildPlan(),
     bundleGadgetStyle(join(PATHS.gadgets, 'SiteStyles', 'index.css')),
-    bundleScript(fileURLToPath(new URL('./client.ts', import.meta.url))),
+    bundleScript(fileURLToPath(new URL('./client.ts', import.meta.url)), { isPackage: false }),
     readFile(new URL('./preview.css', import.meta.url)),
 ]);
 
@@ -59,19 +70,26 @@ const buildPreview = async (name: string, entry: string): Promise<string> => {
         if (!gadget) {
             throw new Error(`[Html:${name}] Unknown or disabled preview gadget: ${gadgetName}`);
         }
-        return gadget.resolvedFiles.filter(
-            ({ outName }) =>
-                outName.endsWith('.css') ||
-                (gadget.config.type === 'general' && outName.endsWith('.js')),
-        );
+        return gadget.resolvedFiles
+            .filter(
+                ({ outName }) =>
+                    outName.endsWith('.css') ||
+                    (gadget.config.type === 'general' && outName.endsWith('.js')),
+            )
+            .map(file => ({
+                ...file,
+                isPackage: Boolean(gadget.config.package),
+                dependencies: gadget.config.dependencies,
+            }));
     });
     const [markup, bundled] = await Promise.all([
         renderHtmlPage(entry),
         Promise.all(
-            files.map(async ({ srcFile, outName }, index) => {
+            files.map(async ({ srcFile, outName, isPackage, dependencies }, index) => {
                 const stylesheet = outName.endsWith('.css');
-                const bundle = stylesheet ? bundleGadgetStyle : bundleScript;
-                const { code } = await bundle(srcFile);
+                const { code } = stylesheet
+                    ? await bundleGadgetStyle(srcFile)
+                    : await bundleScript(srcFile, { isPackage, dependencies });
                 const url = `/_dev/${encodeURIComponent(name)}/${index}/${encodeURIComponent(outName)}`;
                 return { stylesheet, url, code };
             }),
@@ -122,8 +140,14 @@ const serve = async (path: string, response: ServerResponse): Promise<void> => {
     }
     let preview = previews.get(path);
     if (!preview) {
-        preview = buildPreview(page.name, page.entry);
-        previews.set(path, preview);
+        const pending = buildPreview(page.name, page.entry);
+        previews.set(path, pending);
+        void pending.catch(() => {
+            if (previews.get(path) === pending) {
+                previews.delete(path);
+            }
+        });
+        preview = pending;
     }
     send(response, 200, { type: 'text/html', body: await preview });
 };

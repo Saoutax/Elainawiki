@@ -7,7 +7,7 @@ import { HTML_PREFIX, MEDIAWIKI } from '../config/constants';
 import { DeployEnvSchema, formatZodError } from '../config/schemas';
 import { auditDeployment } from './audit';
 import { createWikiClient } from './client';
-import { diffDeploy, hashPages, loadDistArtifacts, sha256 } from './diff';
+import { diffDeploy, findRetiredHtmlPages, hashPages, loadDistArtifacts, sha256 } from './diff';
 import { createGitSummaryResolver } from './git';
 import { type Manifest, stateHashes } from './state';
 
@@ -16,6 +16,7 @@ export interface DeployOptions {
     dryRun?: boolean | undefined;
     skipBuild?: boolean | undefined;
     allowDelete?: boolean | undefined;
+    allowDirty?: boolean | undefined;
 }
 
 const DEFINITION_PATHSPECS = [
@@ -41,6 +42,21 @@ export const requireCurrentMain = (ref: string | undefined, head: string, remote
     if (ref !== 'refs/heads/main' || upstream[1] !== ref || head !== upstream[0]) {
         throw new Error('Deployment requires the current main commit.');
     }
+};
+
+export const assertCleanWorkingTree = (isClean: boolean, allowDirty: boolean): void => {
+    if (isClean) {
+        return;
+    }
+    if (allowDirty) {
+        consola.warn(
+            'Deploying from a dirty working tree; recorded commit metadata may not match deployed files.',
+        );
+        return;
+    }
+    throw new Error(
+        'Working tree has uncommitted changes. Commit your changes or pass --allow-dirty to deploy.',
+    );
 };
 
 export const deploy = async (options: DeployOptions = {}): Promise<void> => {
@@ -79,11 +95,13 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
     const oldState = stateHashes(state);
     const { toUpdate, toDelete: retired } = diffDeploy(oldState, currentHashes);
     const toDelete = allowDelete ? retired : [];
+    const retiredHtml = options.skipBuild ? [] : findRetiredHtmlPages(oldState, currentHashes);
     const deferred = toDelete.length !== retired.length;
 
     if (
         toUpdate.length === 0 &&
         toDelete.length === 0 &&
+        retiredHtml.length === 0 &&
         (state.deployment?.status === 'complete' || deferred || state.revision === undefined)
     ) {
         consola.info('No changes detected, skipping deployment.');
@@ -110,13 +128,18 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
         })),
     );
 
-    consola.info(`Deployment plan: ${saveTasks.length} to save, ${deleteTasks.length} to delete.`);
+    consola.info(
+        `Deployment plan: ${saveTasks.length} to save, ${deleteTasks.length} to delete${retiredHtml.length ? `, ${retiredHtml.length} retired HTML to untrack` : ''}.`,
+    );
     for (const item of saveTasks) {
         const tag = item.action === 'create' ? '+' : '~';
         consola.log(`  ${tag} [${item.action}] ${item.title} — ${item.summary}`);
     }
     for (const item of deleteTasks) {
         consola.log(`  - [delete] ${item.title} — ${item.summary}`);
+    }
+    for (const title of retiredHtml) {
+        consola.log(`  ~ [untrack] ${title} (kept online)`);
     }
 
     if (options.dryRun) {
@@ -132,10 +155,14 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
             commit,
             await git.listRemote(['--exit-code', 'origin', 'refs/heads/main']),
         );
+    } else {
+        assertCleanWorkingTree((await git.status()).isClean(), Boolean(options.allowDirty));
     }
 
     const nextState = { ...state.pages };
     const headSummary = await gitResolver.getHeadSummary();
+    const rawRunId = process.env.GITHUB_RUN_ID?.trim();
+    const runId = rawRunId !== undefined && rawRunId.length > 0 ? rawRunId : undefined;
     const persist = async (status: Manifest['deployment']['status']) =>
         client.saveDeploymentState(
             {
@@ -145,7 +172,7 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
                     commit,
                     timestamp: new Date().toISOString(),
                     status,
-                    runId: process.env.GITHUB_RUN_ID,
+                    runId,
                 },
             },
             headSummary,
@@ -190,6 +217,9 @@ export const deploy = async (options: DeployOptions = {}): Promise<void> => {
 
     const deleteResult = await client.deletePages(deleteTasks);
     for (const title of deleteResult.succeeded) {
+        delete nextState[title];
+    }
+    for (const title of retiredHtml) {
         delete nextState[title];
     }
 

@@ -67,7 +67,7 @@ export const loadDistArtifacts = async (): Promise<DistArtifacts> => {
 
     const filePaths: string[] = [];
     for await (const relPath of glob('**/*', { cwd: PATHS.dist })) {
-        if (relPath === 'manifest.json' || relPath.startsWith('.tmp-')) {
+        if (relPath === 'manifest.json') {
             continue;
         }
         if ((await stat(join(PATHS.dist, relPath))).isFile()) {
@@ -161,3 +161,14 @@ export const diffDeploy = (
 
     return { toUpdate, toDelete };
 };
+
+/**
+ * Find tracked `Html:` pages removed from the current build.
+ * Removed `Html:` pages stay online on the wiki, so full deploys drop them from
+ * `MediaWiki:Deployment.json` instead of deleting them.
+ */
+export const findRetiredHtmlPages = (
+    oldHash: Record<string, string>,
+    newHash: ContentHashMap,
+): string[] =>
+    Object.keys(oldHash).filter(title => title.startsWith(HTML_PREFIX) && !(title in newHash));

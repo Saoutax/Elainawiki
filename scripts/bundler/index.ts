@@ -5,7 +5,7 @@ import { consola } from 'consola';
 import { HTML_PREFIX, MEDIAWIKI, PATHS } from '../config/constants';
 import { resolveGadgetBuildPlan } from '../gadgets/loader';
 import { renderDescription, renderMessage } from '../gadgets/messages';
-import { collectHtmlEntries, renderHtmlPage } from '../html/render';
+import { collectHtmlEntries, renderHtmlPageWithSources } from '../html/render';
 import { publishBuild } from './publish';
 import { bundleScript } from './script';
 import { bundleGadgetStyle, bundleStyle } from './style';
@@ -20,6 +20,8 @@ interface BuildTarget {
 interface FileTask extends BuildTarget {
     srcFile: string;
     kind: 'script' | 'css' | 'gadget-style' | 'json' | 'html';
+    isPackage?: boolean | undefined;
+    dependencies?: readonly string[] | undefined;
 }
 
 interface MessageTask extends BuildTarget {
@@ -66,6 +68,7 @@ const collectGlobalTasks = async (): Promise<BuildTask[]> => {
             pageTitle: `${MEDIAWIKI.prefix}${outName}`,
             baseSourcePaths: [toRepoRelative(srcFile)],
             kind: fileName.endsWith('.css') ? 'css' : 'script',
+            isPackage: false,
         });
     }
 
@@ -103,8 +106,9 @@ const executeTask = async (
         wrapped = Buffer.from(task.content);
         extraModules = [];
     } else if (kind === 'html') {
-        wrapped = Buffer.from(await renderHtmlPage(task.srcFile));
-        extraModules = [];
+        const result = await renderHtmlPageWithSources(task.srcFile);
+        wrapped = Buffer.from(result.html);
+        extraModules = result.extraSources.filter(isUnderSrc).map(toRepoRelative);
     } else if (kind === 'json') {
         const parsed = JSON.parse(await readFile(task.srcFile, 'utf8')) as unknown;
         wrapped = Buffer.from(JSON.stringify(parsed));
@@ -112,11 +116,14 @@ const executeTask = async (
     } else if (kind === 'css' || kind === 'gadget-style') {
         const bundle = kind === 'gadget-style' ? bundleGadgetStyle : bundleStyle;
         const result = await bundle(task.srcFile);
-        wrapped = wrapCode(result.code);
+        wrapped = wrapCode(result.code, 'css');
         extraModules = result.importedFiles.filter(isUnderSrc).map(toRepoRelative);
     } else {
-        const result = await bundleScript(task.srcFile);
-        wrapped = wrapCode(result.code);
+        const result = await bundleScript(task.srcFile, {
+            isPackage: task.isPackage ?? false,
+            dependencies: task.dependencies,
+        });
+        wrapped = wrapCode(result.code, 'js');
         extraModules = result.moduleIds.filter(isUnderSrc).map(toRepoRelative);
     }
 
@@ -155,6 +162,8 @@ export const planBuild = async (): Promise<{
             pageTitle: `${MEDIAWIKI.prefix}${outName}`,
             baseSourcePaths: [toRepoRelative(gadget.dirPath)],
             kind: gadgetFileKind(outName),
+            isPackage: Boolean(gadget.config.package),
+            dependencies: gadget.config.dependencies,
         })),
     );
     const htmlTasks: BuildTask[] = htmlEntries.map(({ name, entry }) => ({

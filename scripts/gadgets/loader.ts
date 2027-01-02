@@ -28,6 +28,9 @@ export interface GadgetBuildPlan {
     totalCount: number;
 }
 
+const GADGET_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/u;
+const SUPPORTED_FILE_EXT_PATTERN = /\.(?:js|ts|css|json)$/u;
+
 /**
  * Resolve every file declared in `definition.toml` to a unique existing source file.
  */
@@ -40,6 +43,11 @@ const resolveGadgetSourceFiles = (
 
     for (const file of files) {
         const cleanName = file.replace(/^Gadget-/, '');
+        if (!SUPPORTED_FILE_EXT_PATTERN.test(cleanName)) {
+            throw new Error(
+                `[Gadget:${name}] Unsupported file extension for "${file}" (expected .js, .ts, .css, or .json)`,
+            );
+        }
         const outName = `Gadget-${cleanName.replace(/\.ts$/, '.js')}`;
 
         const candidates = cleanName.endsWith('.js')
@@ -94,6 +102,11 @@ const loadAllGadgets = async (): Promise<ResolvedGadget[]> => {
     return Promise.all(
         dirs.map(async dir => {
             const { name } = dir;
+            if (!GADGET_ID_PATTERN.test(name) || name.startsWith('section-')) {
+                throw new Error(
+                    `[Gadget:${name}] Invalid gadget ID: must match ${GADGET_ID_PATTERN.source} and not start with "section-"`,
+                );
+            }
             const dirPath = join(PATHS.gadgets, name);
 
             try {
@@ -130,7 +143,15 @@ const loadAllGadgets = async (): Promise<ResolvedGadget[]> => {
 const loadGadgetList = async (): Promise<GadgetList> => {
     const listPath = join(PATHS.gadgets, 'Gadgets-definition-list.toml');
     try {
-        return GadgetListSchema.parse(parse(await readFile(listPath, 'utf8'))).sections;
+        const sections = GadgetListSchema.parse(parse(await readFile(listPath, 'utf8'))).sections;
+        const seenSections = new Set<string>();
+        for (const section of sections) {
+            if (seenSections.has(section.section)) {
+                throw new Error(`Duplicate section "${section.section}"`);
+            }
+            seenSections.add(section.section);
+        }
+        return sections;
     } catch (error) {
         const detail =
             error instanceof ZodError

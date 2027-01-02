@@ -8,5 +8,5 @@
     "types": ["jquery", "types-mediawiki"],
     "noEmit": true
   },
-  "include": ["src/gadgets", "src/global", "src/types"]
+  "include": ["src/gadgets", "src/global", "src/html/*/client.ts", "src/types"]
 }

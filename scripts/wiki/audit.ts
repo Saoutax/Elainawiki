@@ -1,6 +1,7 @@
 import { consola } from 'consola';
+import { HTML_PREFIX } from '../config/constants';
 import { canAdoptDescription } from './client';
-import { type ContentHashMap, diffDeploy, sha256 } from './diff';
+import { type ContentHashMap, diffDeploy, findRetiredHtmlPages, sha256 } from './diff';
 import { createReader } from './reader';
 import { stateHashes } from './state';
 
@@ -12,6 +13,7 @@ export const auditDeployment = async (
     const state = await reader.fetchDeploymentState();
     const hashes = stateHashes(state);
     const { toUpdate, toDelete } = diffDeploy(hashes, build);
+    const retiredHtml = new Set(findRetiredHtmlPages(hashes, build));
     const tracked = Object.keys(hashes);
     const titles = [...new Set([...tracked, ...Object.keys(build)])];
     const live = await reader.readPages(titles);
@@ -40,6 +42,10 @@ export const auditDeployment = async (
         const current = live.get(title);
         const prior = state.pages[title];
         const target = build[title];
+        if (prior && !target && title.startsWith(HTML_PREFIX)) {
+            consola.info(`[will untrack retired HTML] ${title}`);
+            continue;
+        }
         if (!current) {
             if (prior) {
                 issues.push(`Missing tracked page: ${title}`);
@@ -79,7 +85,7 @@ export const auditDeployment = async (
         }
     }
     consola.info(
-        `Audit: ${matched}/${tracked.length} tracked pages match, ${toUpdate.length} pending saves, ${toDelete.length} pending deletions. No wiki changes made.`,
+        `Audit: ${matched}/${tracked.length} tracked pages match, ${toUpdate.length} pending saves, ${toDelete.length} pending deletions${retiredHtml.size ? `, ${retiredHtml.size} retired HTML to untrack` : ''}. No wiki changes made.`,
     );
     if (issues.length) {
         throw new Error(`Audit found ${issues.length} issue(s):\n${issues.join('\n')}`);

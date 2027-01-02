@@ -75,7 +75,7 @@ describe('wiki/diff', () => {
             expect(fragment).not.toMatch(/<!doctype|<main/i);
             expect(fragment).toContain('<style>');
             expect(fragment).toContain('<script>');
-            expect(fragment).toContain('family=Cinzel');
+            expect(fragment).toContain('.journal-masthead');
             expect(loaded.pages).toEqual(built.pages);
             const definition = built.pages[MEDIAWIKI.gadgetsDefinition] ?? '';
             expect(definition).not.toContain('Homepage');
@@ -96,8 +96,8 @@ describe('wiki/diff', () => {
             }
 
             const siteStyle = built.pages['MediaWiki:Gadget-SiteStyles.css'];
-            expect(siteStyle).toContain('https://fonts.googleapis.com/css2?family=Noto+Serif+SC');
-            expect(siteStyle).not.toContain('family=Cinzel');
+            expect(siteStyle).toContain('--elaina-paper');
+            expect(siteStyle).not.toContain('.journal-masthead');
             expect(loaded.contentModelsByTitle).toEqual({ 'Html:Mainpage': 'html' });
             expect(loaded.contentModelsByTitle).toEqual(built.contentModelsByTitle);
 

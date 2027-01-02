@@ -63,7 +63,7 @@ it('resumes partial saves before retiring tracked pages and retries failed delet
         .mockRejectedValueOnce(new Error('delete interrupted'))
         .mockImplementation(async (title: string) => live.delete(title));
     try {
-        await expect(deploy()).rejects.toThrow('save interrupted');
+        await expect(deploy({ allowDirty: true })).rejects.toThrow('save interrupted');
         expect(api.delete).not.toHaveBeenCalled();
         expect(snapshot().deployment?.status).toBe('partial');
         expect(snapshot().pages).toEqual({
@@ -74,13 +74,13 @@ it('resumes partial saves before retiring tracked pages and retries failed delet
         expect(live.get(gadgetsDefinition)).toBe('old list');
 
         failSave = false;
-        await expect(deploy()).rejects.toThrow('delete interrupted');
+        await expect(deploy({ allowDirty: true })).rejects.toThrow('delete interrupted');
         expect(live.get(gadgetsDefinition)).toBe('new list');
         expect(snapshot().deployment?.status).toBe('partial');
         expect(live.get(deploymentState)).toContain(old);
         expect(api.delete).toHaveBeenCalledWith(old, 'test', { tags: 'Bot' });
 
-        await deploy();
+        await deploy({ allowDirty: true });
         expect(snapshot().deployment?.status).toBe('complete');
         expect(live.has(old)).toBe(false);
         expect(live.get(deploymentState)).not.toContain(old);
@@ -121,7 +121,7 @@ it('migrates a matching legacy deployment without republishing pages', async () 
     try {
         await deploy({ dryRun: true });
         expect(api.request).not.toHaveBeenCalled();
-        await deploy();
+        await deploy({ allowDirty: true });
         expect(api.request).toHaveBeenCalledTimes(1);
         const edit = api.request.mock.calls[0]?.[0];
         expect(edit?.title).toBe(deploymentState);
@@ -132,6 +132,63 @@ it('migrates a matching legacy deployment without republishing pages', async () 
             revision: 42,
         });
         expect(api.delete).not.toHaveBeenCalled();
+    } finally {
+        vi.unstubAllEnvs();
+    }
+});
+
+it('untracks retired Html pages without deleting them and tolerates empty GITHUB_RUN_ID', async () => {
+    vi.stubEnv('GITHUB_ACTIONS', 'false');
+    vi.stubEnv('GITHUB_RUN_ID', '   ');
+    vi.stubEnv('USERAGENT', 'test');
+    vi.stubEnv('PASSWORD', 'test');
+    const { deploymentState, gadgetsDefinition } = MEDIAWIKI;
+    const retiredHtml = 'Html:LegacyPage';
+    const content: Record<string, string> = {
+        'MediaWiki:Gadget-New.js': 'script',
+        'MediaWiki:Gadget-New': '{{Gadget|name=New}}',
+        [gadgetsDefinition]: 'new list',
+    };
+    const manifest = {
+        version: 2,
+        deployment: {
+            commit: 'a'.repeat(40),
+            timestamp: '2027-01-01T00:00:00Z',
+            status: 'complete',
+        },
+        pages: {
+            ...Object.fromEntries(
+                Object.entries(content).map(([key, value]) => [
+                    key,
+                    { hash: sha256(value), revision: 10 },
+                ]),
+            ),
+            [retiredHtml]: { hash: sha256('<p>old</p>'), revision: 7 },
+        },
+    };
+    const serialized = JSON.stringify(manifest);
+    api.read.mockImplementation(async (title: string) => ({
+        title,
+        revisions: [
+            {
+                revid: 10,
+                content: title === deploymentState ? serialized : content[title],
+                contentmodel: 'wikitext',
+            },
+        ],
+    }));
+    api.request.mockReset().mockResolvedValue({ edit: { result: 'Success', newrevid: 11 } });
+    api.delete.mockClear();
+    try {
+        await deploy({ allowDirty: true });
+        expect(api.delete).not.toHaveBeenCalled();
+        expect(api.request).toHaveBeenCalledTimes(1);
+        const edit = api.request.mock.calls[0]?.[0];
+        expect(edit?.title).toBe(deploymentState);
+        const next = parseState(edit?.text ?? '', 11);
+        expect(next.pages[retiredHtml]).toBeUndefined();
+        expect(next.deployment?.runId).toBeUndefined();
+        expect(next.deployment?.status).toBe('complete');
     } finally {
         vi.unstubAllEnvs();
     }

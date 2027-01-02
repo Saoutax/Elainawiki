@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createWikiClient, verifyRetiredRevision } from '../../scripts/wiki/client';
-import { requireCurrentMain } from '../../scripts/wiki/deploy';
+import { sanitizeError } from '../../scripts/error';
+import {
+    createWikiClient,
+    verifyRetiredRevision,
+    withRateLimitRetry,
+} from '../../scripts/wiki/client';
+import { assertCleanWorkingTree, requireCurrentMain } from '../../scripts/wiki/deploy';
 import { sha256, validateDistTitles } from '../../scripts/wiki/diff';
 
 describe('deployment preflight', () => {
@@ -54,14 +59,21 @@ it('does not delete modified pages or pages changed after preflight', async () =
 });
 
 const mocks = vi.hoisted(() => ({
+    init: vi.fn<(config: Record<string, unknown>) => void>(),
     read: vi.fn<(title: string, options: { redirects: boolean }) => Promise<unknown>>(),
     deletePage: vi.fn<() => void>(),
     request: vi.fn<() => Promise<unknown>>(),
 }));
 vi.mock('mwn', () => ({
     Mwn: {
-        init: () =>
-            Promise.resolve({ read: mocks.read, delete: mocks.deletePage, request: mocks.request }),
+        init: (config: Record<string, unknown>) => {
+            mocks.init(config);
+            return Promise.resolve({
+                read: mocks.read,
+                delete: mocks.deletePage,
+                request: mocks.request,
+            });
+        },
     },
 }));
 
@@ -239,5 +251,72 @@ describe('exact title and content model verification', () => {
         });
         expect((await client.savePages([task])).succeeded).toEqual([task.title]);
         expect(mocks.request).not.toHaveBeenCalled();
+    });
+});
+
+describe('credential sanitization, rate-limit retries, and dirty-tree guard', () => {
+    it('strips request/config objects and redacts lgpassword/token secrets from errors', () => {
+        const raw = Object.assign(
+            new Error('Login failed: lgpassword=super%2Fsecret&token=abc123'),
+            {
+                code: 'mwn_failedlogin',
+                request: { data: 'action=login&lgpassword=super%2Fsecret' },
+                config: { headers: { Cookie: 'session=secret' } },
+                response: { status: 403, headers: { 'set-cookie': 'x=y' } },
+            },
+        );
+        const cleaned = sanitizeError(raw);
+        expect(cleaned.message).toContain('lgpassword=[REDACTED]');
+        expect(cleaned.message).toContain('token=[REDACTED]');
+        expect(cleaned.message).not.toContain('super%2Fsecret');
+        expect('request' in cleaned).toBe(false);
+        expect('config' in cleaned).toBe(false);
+        expect('response' in cleaned).toBe(false);
+        expect(Reflect.get(cleaned, 'code')).toBe('mwn_failedlogin');
+    });
+
+    it('configures assert=user on Mwn.init', async () => {
+        mocks.init.mockClear();
+        await getClient();
+        expect(mocks.init).toHaveBeenCalledWith(
+            expect.objectContaining({
+                defaultParams: { assert: 'user' },
+            }),
+        );
+    });
+
+    it('retries MediaWiki ratelimited errors with backoff and respects retry-after', async () => {
+        const waits: number[] = [];
+        let attempts = 0;
+        const result = await withRateLimitRetry(
+            async () => {
+                attempts += 1;
+                if (attempts === 1) {
+                    throw Object.assign(new Error('Rate limited'), {
+                        code: 'ratelimited',
+                        response: { headers: { 'retry-after': '3' } },
+                    });
+                }
+                if (attempts === 2) {
+                    throw Object.assign(new Error('Rate limited'), { code: 'ratelimited' });
+                }
+                return 'ok';
+            },
+            {
+                baseDelayMs: 500,
+                maxRetries: 3,
+                sleep: async ms => {
+                    waits.push(ms);
+                },
+            },
+        );
+        expect(result).toBe('ok');
+        expect(waits).toEqual([3000, 1000]);
+    });
+
+    it('blocks dirty local working trees unless allowDirty is enabled', () => {
+        expect(() => assertCleanWorkingTree(true, false)).not.toThrow();
+        expect(() => assertCleanWorkingTree(false, false)).toThrow('uncommitted changes');
+        expect(() => assertCleanWorkingTree(false, true)).not.toThrow();
     });
 });

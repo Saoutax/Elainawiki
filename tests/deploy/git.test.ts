@@ -63,4 +63,25 @@ describe('wiki/git', () => {
         expect(summary).toContain('authored by [[U:Saoutax]]');
         expect(summary).toContain(']]');
     });
+
+    it('drops overflowing co-authors instead of slicing through [[U:...]] links', () => {
+        const coAuthors = Array.from({ length: 12 }, (_, index) => `Contributor${index}`);
+        const summary = formatCommitSummary(
+            {
+                hash: 'a'.repeat(40),
+                message: 'feat(build): harden deployment summary truncation',
+                author: 'Saoutax',
+                coAuthors,
+            },
+            new Set(),
+            180,
+        );
+        expect(summary.length).toBeLessThanOrEqual(180);
+        expect(summary).toContain('authored by [[U:Saoutax]]');
+        // Every opened wiki link must be closed.
+        const opens = summary.match(/\[\[/g)?.length ?? 0;
+        const closes = summary.match(/\]\]/g)?.length ?? 0;
+        expect(opens).toBe(closes);
+        expect(opens).toBeGreaterThanOrEqual(2);
+    });
 });

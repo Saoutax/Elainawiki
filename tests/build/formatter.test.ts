@@ -43,4 +43,13 @@ describe('gadgets/formatter', () => {
         expect(text).toMatch(/\* EnabledOne\[/);
         expect(text).not.toMatch(/DisabledOne/);
     });
+
+    it('omits sections whose gadgets are all disabled', () => {
+        const disabled = makeGadget({ name: 'DisabledOne', enable: false });
+        const byName = new Map([['DisabledOne', disabled]]);
+        const list: GadgetList = [{ section: 'Empty', title: '空分区', gadgets: ['DisabledOne'] }];
+
+        const text = renderGadgetsDefinition(list, byName);
+        expect(text).not.toContain('== Empty ==');
+    });
 });

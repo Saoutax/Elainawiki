@@ -39,6 +39,31 @@ describe('gadget messages', () => {
         expect(result['zh-hk']).toContain('鼠標');
         expect(renderMessage({ 'zh-cn': '名稱空間' })['zh-tw']).toBe('命名空間');
     });
+    it('converts wikilink labels containing "=" and prose containing "<" and ">"', () => {
+        const source =
+            '[[Help:Gadgets|?withgadget=1 启用]] 且 a < b 编辑 c > d，以及 [[页面|{{模板|参数=编辑}}]]';
+        expect(renderMessage({ 'zh-cn': source })['zh-tw']).toBe(
+            '[[Help:Gadgets|?withgadget=1 啟用]] 且 a < b 編輯 c > d，以及 [[页面|{{模板|参数=編輯}}]]',
+        );
+    });
+    it('rejects unescaped "|" or "}}" that would break {{Gadget|...}}', () => {
+        expect(() => renderDescription({ name: '工具|破坏' }, false)).toThrow('unescaped "|"');
+        expect(() => renderDescription({ name: '工具', desc: '文本}}尾' }, false)).toThrow(
+            'unescaped "}}"',
+        );
+        expect(() => renderDescription({ name: '工具', doc: 'Page|bad' }, false)).toThrow(
+            'unescaped "|"',
+        );
+        expect(() =>
+            renderDescription(
+                {
+                    name: '工具',
+                    desc: '允许 [[页面|显示]] 与 {{模板|k=v}} 和 <nowiki>a|b</nowiki>',
+                },
+                false,
+            ),
+        ).not.toThrow();
+    });
     it('inherits the final Taiwan override unless overridden locally', () => {
         const message = { 'zh-cn': '编辑', main: '主页', 'zh-tw': '自訂' };
         expect(renderMessage(message)).toEqual({
