@@ -11,7 +11,7 @@ import {
     type MenuItemData,
 } from '@wikimedia/codex';
 import { cdxIconEllipsis, cdxIconImage, cdxIconRestore } from '@wikimedia/codex-icons';
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { dialog, schedule } from '../app/manager';
 import { decode, parseValue } from './model';
 import {
@@ -38,11 +38,12 @@ import {
     type Key,
     type Preferences,
 } from './schema';
-import { prefs, save, saving, status } from './sync';
+import { prefs, save, saving, status, syncedVersion } from './sync';
 
 const current = ref(0);
 const search = ref('');
 const draft = reactive<Record<string, string | boolean>>({});
+const dirty = new Set<Key>();
 const selectedNewWindow = ref<string[]>([]);
 const extraNewWindow = ref<Record<string, boolean>>({});
 const localeMode = ref('');
@@ -63,33 +64,51 @@ const clearTransient = () => {
     }
 };
 
-const populate = (source: Preferences) => {
-    for (const { key } of fields) {
-        if (key === 'linksNewWindow') {
-            const { selected, extra } = extractLinksNewWindow(source.linksNewWindow);
-            selectedNewWindow.value = selected;
-            extraNewWindow.value = extra;
-            continue;
-        }
-        if (isFormatterKey(key)) {
-            const value = source[key];
-            const matched = matchFormatterPreset(key, value);
-            draft[key] = matched;
-            if (matched === CUSTOM_OPTION) {
-                customFormatters[key] = { ...value };
-            } else {
-                delete customFormatters[key];
-            }
-            continue;
-        }
-        const v = source[key];
-        draft[key] = typeof v === 'boolean' ? v : String(v);
+const populateField = (source: Preferences, key: Key) => {
+    if (key === 'linksNewWindow') {
+        const { selected, extra } = extractLinksNewWindow(source.linksNewWindow);
+        selectedNewWindow.value = selected;
+        extraNewWindow.value = extra;
+        return;
     }
-    localeMode.value = matchLocalePreset(source.locale);
+    if (isFormatterKey(key)) {
+        const value = source[key];
+        const matched = matchFormatterPreset(key, value);
+        draft[key] = matched;
+        if (matched === CUSTOM_OPTION) {
+            customFormatters[key] = { ...value };
+        } else {
+            delete customFormatters[key];
+        }
+        return;
+    }
+    const v = source[key];
+    draft[key] = typeof v === 'boolean' ? v : String(v);
+    if (key === 'locale') {
+        localeMode.value = matchLocalePreset(source.locale);
+    }
+};
+
+const populate = (source: Preferences, markDirty = false) => {
+    dirty.clear();
+    for (const { key } of fields) {
+        populateField(source, key);
+        if (markDirty) {
+            dirty.add(key);
+        }
+    }
     error.value = '';
     confirmReset.value = false;
 };
 populate(prefs);
+
+watch(syncedVersion, () => {
+    for (const { key } of fields) {
+        if (!dirty.has(key)) {
+            populateField(prefs, key);
+        }
+    }
+});
 
 const isDefault = computed(() =>
     fields.every(f => {
@@ -127,7 +146,7 @@ const isDefault = computed(() =>
 const footerNote = computed(() => resetNotice.value || status.value);
 
 const applyReset = () => {
-    populate(defaults);
+    populate(defaults, true);
     resetNotice.value = '已恢复默认，点击保存生效';
 };
 
@@ -328,15 +347,18 @@ const dismiss = () => {
 };
 const update = (key: Key, value: unknown) => {
     draft[key] = String(value ?? '');
+    dirty.add(key);
     clearTransient();
 };
 const updateBool = (key: Key, value: unknown) => {
     draft[key] = Boolean(value);
+    dirty.add(key);
     clearTransient();
 };
 const updateLinksNewWindow = (value: unknown) => {
     if (Array.isArray(value)) {
         selectedNewWindow.value = value.map(String);
+        dirty.add('linksNewWindow');
         clearTransient();
     }
 };
@@ -345,6 +367,7 @@ const updateLocaleMode = (value: unknown) => {
     localeMode.value = next;
     if (next !== CUSTOM_OPTION) {
         draft.locale = next;
+        dirty.add('locale');
     }
     clearTransient();
 };
@@ -368,6 +391,12 @@ const submit = async () => {
                 );
             } else if (f.key === 'locale') {
                 values[f.key] = parseValue(f, String(draft.locale ?? '').trim());
+            } else if (f.key === 'editCounterUrl' && draft.editCounterTool !== 'custom') {
+                try {
+                    values[f.key] = parseValue(f, draft[f.key]);
+                } catch {
+                    values[f.key] = prefs.editCounterUrl;
+                }
             } else {
                 const raw = draft[f.key];
                 values[f.key] = parseValue(
@@ -512,7 +541,7 @@ const mwNotify = (s: string) => mw.notify(s);
                     </fieldset>
                     <template v-else>
                         <div class="ep-field-meta">
-                            <label :for="'ep-' + f.key"
+                            <label :id="'ep-label-' + f.key" :for="'ep-' + f.key"
                                 ><small v-if="search">{{ groups[f.group] }} · </small
                                 >{{ f.label }}</label
                             >
@@ -530,8 +559,10 @@ const mwNotify = (s: string) => mw.notify(s);
                         />
                         <div v-else-if="f.key === 'locale'" class="ep-locale-control">
                             <CdxSelect
+                                :id="localeMode === CUSTOM_OPTION ? undefined : 'ep-' + f.key"
                                 :selected="localeMode"
                                 :aria-label="f.label"
+                                :aria-labelledby="'ep-label-' + f.key"
                                 :menu-items="localePresets"
                                 @update:selected="updateLocaleMode($event)"
                             />
@@ -550,16 +581,20 @@ const mwNotify = (s: string) => mw.notify(s);
                         </div>
                         <CdxSelect
                             v-else-if="isFormatterKey(f.key)"
+                            :id="'ep-' + f.key"
                             :selected="String(draft[f.key])"
                             :aria-label="f.label"
+                            :aria-labelledby="'ep-label-' + f.key"
                             :disabled="Boolean(disabledReason(f.key))"
                             :menu-items="formatterMenuItems(f.key)"
                             @update:selected="update(f.key, $event)"
                         />
                         <CdxSelect
                             v-else-if="f.choices"
+                            :id="'ep-' + f.key"
                             :selected="String(draft[f.key])"
                             :aria-label="f.label"
+                            :aria-labelledby="'ep-label-' + f.key"
                             :disabled="Boolean(disabledReason(f.key))"
                             :menu-items="
                                 f.choices.map(value => ({ value, label: choices[value] || value }))

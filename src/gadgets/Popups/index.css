@@ -99,7 +99,7 @@
     max-height: calc(70vh - 60px);
     padding: 10px 0 0;
 }
-.ep-window:has(.ep-classic:not([style*='display: none'])) .ep-body {
+.ep-window.ep-has-classic .ep-body {
     max-height: 38vh;
 }
 .ep-window .ep-classic {
@@ -131,7 +131,8 @@
     display: flex;
     align-items: center;
     gap: 2px;
-
+}
+.ep-draggable .ep-head {
     cursor: grab;
     touch-action: none;
 }
@@ -191,12 +192,12 @@
     border-inline-start: 3px solid var(--ep-line);
 }
 .ep-row.added {
-    background: #14866d18;
-    border-color: #14866d;
+    background: var(--background-color-success-subtle, #dff2eb);
+    border-color: var(--border-color-success, #14866d);
 }
 .ep-row.removed {
-    background: #d7333315;
-    border-color: #d73333;
+    background: var(--background-color-error-subtle, #ffe9e5);
+    border-color: var(--border-color-error, #d73333);
 }
 .ep-thumb {
     float: inline-end;

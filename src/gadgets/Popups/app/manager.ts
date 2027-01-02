@@ -34,6 +34,7 @@ interface PendingLoad {
     onUpdate?: (view: Preview) => void;
 }
 let disabled = false;
+let listenerController: AbortController | undefined;
 let serial = 0;
 let layer = 0;
 let pending: HTMLAnchorElement | undefined;
@@ -76,6 +77,8 @@ export const close = (p: Panel): void => {
 };
 export const disable = (): void => {
     disabled = true;
+    listenerController?.abort();
+    listenerController = undefined;
     restore();
     for (const p of panels.slice()) {
         close(p);
@@ -267,9 +270,10 @@ const enter = (event: PointerEvent | FocusEvent) => {
     restore();
     if (
         !(anchor instanceof HTMLAnchorElement) ||
+        panels.some(p => p.anchor === anchor && !p.pinned) ||
         anchor.matches('.new.external,.nopopups,[download]') ||
         anchor.closest(
-            '.ep-head,.ep-actions,.ep-classic,.ep-settings,.nopopups,[data-nopopups],#mw-navigation .vector-search-box',
+            '.ep-head,.ep-actions,.ep-classic,.ep-settings,.nopopups,[data-nopopups],#mw-navigation .vector-search-box,.citizen-search__card,#citizen-search,.cdx-typeahead-search',
         )
     ) {
         return;
@@ -286,7 +290,7 @@ const enter = (event: PointerEvent | FocusEvent) => {
     ) {
         return;
     }
-    if (!prefs.tocLinks && anchor.closest('.toc,#toc,.vector-toc')) {
+    if (!prefs.tocLinks && anchor.closest('.toc,#toc,.vector-toc,.citizen-toc,#citizen-toc')) {
         return;
     }
     if (
@@ -317,7 +321,7 @@ const enter = (event: PointerEvent | FocusEvent) => {
     opening = window.setTimeout(() => {
         window.clearTimeout(prefetchTimer);
         open(anchor, t, parent, keyboard);
-        if (warming && warming.anchor !== anchor) {
+        if (warming) {
             warming.controller.abort();
             warming = undefined;
         }
@@ -357,17 +361,10 @@ const keydown = (e: KeyboardEvent) => {
             restore();
             close(active);
         }
-    } else if (e.key === 'Tab' && !e.shiftKey && document.activeElement === active.anchor) {
-        const first = document.querySelector<HTMLElement>(
-            `[data-ep-id="${String(active.id)}"] button`,
-        );
-        if (first) {
-            e.preventDefault();
-            first.focus();
-        }
     } else if (
         prefs.activeNavlinks &&
         (hover || focus) &&
+        (active.menu || prefs.structure === 'original') &&
         !e.ctrlKey &&
         !e.metaKey &&
         !e.altKey &&
@@ -387,26 +384,43 @@ const keydown = (e: KeyboardEvent) => {
     }
 };
 export const listen = (): void => {
-    void mw.user.getRights().then(value => {
-        rights.value = value;
-    });
-    document.addEventListener('pointerover', enter);
-    document.addEventListener('pointerout', exit);
-    document.addEventListener('focusin', enter);
-    document.addEventListener('focusout', exit);
-    document.addEventListener('keydown', rememberModifier, true);
-    document.addEventListener('keyup', rememberModifier, true);
-    document.addEventListener('keydown', keydown);
-    window.addEventListener('blur', () => {
-        modifierEvent = undefined;
-    });
-    document.addEventListener('pointerdown', e => {
-        rememberModifier(e);
-        for (const p of panels) {
-            if (p.id !== locate(e.target)) {
-                p.menu = false;
+    if (listenerController) {
+        return;
+    }
+    disabled = false;
+    listenerController = new AbortController();
+    const { signal } = listenerController;
+    void mw.user
+        .getRights()
+        .then(value => {
+            rights.value = value;
+        })
+        .catch(() => undefined);
+    document.addEventListener('pointerover', enter, { signal });
+    document.addEventListener('pointerout', exit, { signal });
+    document.addEventListener('focusin', enter, { signal });
+    document.addEventListener('focusout', exit, { signal });
+    document.addEventListener('keydown', rememberModifier, { capture: true, signal });
+    document.addEventListener('keyup', rememberModifier, { capture: true, signal });
+    document.addEventListener('keydown', keydown, { signal });
+    window.addEventListener(
+        'blur',
+        () => {
+            modifierEvent = undefined;
+        },
+        { signal },
+    );
+    document.addEventListener(
+        'pointerdown',
+        e => {
+            rememberModifier(e);
+            for (const p of panels) {
+                if (p.id !== locate(e.target)) {
+                    p.menu = false;
+                }
             }
-        }
-        schedule();
-    });
+            schedule();
+        },
+        { signal },
+    );
 };

@@ -44,6 +44,9 @@ export const decode = (input: unknown): Preferences => {
     let raw = input;
     const result = { ...defaults };
     if (typeof raw === 'string') {
+        if (!raw.trim()) {
+            return result;
+        }
         raw = JSON.parse(raw) as unknown;
     }
     if (raw && typeof raw === 'object') {
@@ -51,6 +54,33 @@ export const decode = (input: unknown): Preferences => {
             const v: unknown = Reflect.get(raw, field.key);
             if (v !== undefined) {
                 Object.assign(result, { [field.key]: parseValue(field, v) });
+            }
+        }
+    }
+    return result;
+};
+export const decodeSafe = (input: unknown): Preferences => {
+    let raw = input;
+    const result = { ...defaults };
+    if (typeof raw === 'string') {
+        if (!raw.trim()) {
+            return result;
+        }
+        try {
+            raw = JSON.parse(raw) as unknown;
+        } catch {
+            return result;
+        }
+    }
+    if (raw && typeof raw === 'object') {
+        for (const field of fields) {
+            const v: unknown = Reflect.get(raw, field.key);
+            if (v !== undefined) {
+                try {
+                    Object.assign(result, { [field.key]: parseValue(field, v) });
+                } catch {
+                    /* Keep default for invalid or deprecated fields so remote sync can recover. */
+                }
             }
         }
     }

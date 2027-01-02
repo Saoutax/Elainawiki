@@ -32,6 +32,8 @@ const box = ref<HTMLElement>();
 const expanded = ref(false);
 const lite = computed(() => prefs.structure === 'lite');
 const classic = computed(() => prefs.structure === 'original');
+const newTab = computed(() => (prefs.newWindows ? '_blank' : undefined));
+const newTabRel = computed(() => (prefs.newWindows ? 'noopener noreferrer' : undefined));
 const view = computed(() => p.preview);
 const sideImage = computed(
     () =>
@@ -56,7 +58,9 @@ const title = computed(() =>
                 ? `贡献 · ${p.target.user}`
                 : p.target.kind === 'backlinks'
                   ? `链入 · ${p.target.title}`
-                  : p.target.title
+                  : p.target.unresolvedRevision && view.value?.title
+                    ? view.value.title
+                    : p.target.title
         : p.anchor.textContent?.trim() || p.target.title,
 );
 const commands = computed(() =>
@@ -176,7 +180,12 @@ const settings = () => {
         v-show="!dialog"
         ref="box"
         class="ep-window"
-        :class="{ 'ep-drag': p.dragging, 'ep-fixed': p.pinned }"
+        :class="{
+            'ep-drag': p.dragging,
+            'ep-fixed': p.pinned,
+            'ep-has-classic': !lite && prefs.navLinks && classic,
+            'ep-draggable': prefs.draggable && prefs.dragHandle === 'title',
+        }"
         :data-ep-id="p.id"
         :aria-label="title"
         :style="{
@@ -196,7 +205,8 @@ const settings = () => {
                 <header class="ep-head" @dblclick.self="pin(p)">
                     <a
                         :href="p.anchor.href"
-                        :target="prefs.newWindows ? '_blank' : undefined"
+                        :target="newTab"
+                        :rel="newTabRel"
                         :title="p.target.title"
                         @click="titleClick"
                         >{{ title }}</a
@@ -252,7 +262,10 @@ const settings = () => {
                                 <component
                                     :is="item.url ? 'a' : CdxButton"
                                     :href="item.url"
-                                    :target="item.newTab ? '_blank' : undefined"
+                                    :target="item.url && item.newTab ? '_blank' : undefined"
+                                    :rel="
+                                        item.url && item.newTab ? 'noopener noreferrer' : undefined
+                                    "
                                     :class="{
                                         'cdx-button cdx-button--weight-quiet cdx-button--action-default':
                                             item.url && !classic,
@@ -300,7 +313,11 @@ const settings = () => {
                         :target="p.target"
                         :side="sideImage"
                     >
-                        <a v-if="view.title !== p.target.title" :href="mwUrl(view.title)"
+                        <a
+                            v-if="view.title !== p.target.title"
+                            :href="mwUrl(view.title)"
+                            :target="newTab"
+                            :rel="newTabRel"
                             >→ {{ view.title }}</a
                         >
                         <a
@@ -311,6 +328,8 @@ const settings = () => {
                                     ? view.large
                                     : mwUrl(view.file || view.title)
                             "
+                            :target="newTab"
+                            :rel="newTabRel"
                             @click="
                                 prefs.thumbAction === 'toggle'
                                     ? ($event.preventDefault(), (expanded = !expanded))
@@ -326,7 +345,8 @@ const settings = () => {
                                 ><a
                                     v-if="part.url"
                                     :href="part.url"
-                                    :target="prefs.newWindows ? '_blank' : undefined"
+                                    :target="newTab"
+                                    :rel="newTabRel"
                                     >{{ part.text }}</a
                                 ><template v-else>{{ part.text }}</template></template
                             >
@@ -351,6 +371,8 @@ const settings = () => {
                                         ? view.large
                                         : mwUrl(view.file || view.title)
                                 "
+                                :target="newTab"
+                                :rel="newTabRel"
                                 @click="
                                     prefs.thumbAction === 'toggle'
                                         ? ($event.preventDefault(), (expanded = !expanded))

@@ -27,6 +27,7 @@ const {
 const profile = computed(() => view.profile);
 const url = (title: string) => mw.util.getUrl(title);
 const newTab = computed(() => (prefs.newWindows ? '_blank' : undefined));
+const newTabRel = computed(() => (prefs.newWindows ? 'noopener noreferrer' : undefined));
 const relatedLabel = computed(() =>
     target.kind === 'backlinks' ? '链入页面' : target.ns === 6 ? '使用此文件' : '分类成员',
 );
@@ -53,10 +54,15 @@ const relatedLabel = computed(() =>
                             <CdxInfoChip v-if="profile.blocked" status="warning"
                                 >已封禁</CdxInfoChip
                             >
-                            <a :href="url('User talk:' + profile.name)" :target="newTab">讨论</a
+                            <a
+                                :href="url('User talk:' + profile.name)"
+                                :target="newTab"
+                                :rel="newTabRel"
+                                >讨论</a
                             ><a
                                 :href="url('Special:Contributions/' + profile.name)"
                                 :target="newTab"
+                                :rel="newTabRel"
                                 >贡献</a
                             >
                         </div>
@@ -67,6 +73,7 @@ const relatedLabel = computed(() =>
                         v-if="profile.edits !== undefined"
                         :href="url('Special:Contributions/' + profile.name)"
                         :target="newTab"
+                        :rel="newTabRel"
                         ><span>编辑次数</span><b>{{ profile.edits.toLocaleString() }}</b></a
                     >
                     <div v-if="profile.registered">
@@ -79,6 +86,7 @@ const relatedLabel = computed(() =>
                         v-if="profile.lastEdit.url"
                         :href="profile.lastEdit.url"
                         :target="newTab"
+                        :rel="newTabRel"
                         :title="profile.lastEdit.page"
                         >{{ profile.lastEdit.stamp }}</a
                     >
@@ -93,10 +101,14 @@ const relatedLabel = computed(() =>
             </div>
             <div v-for="rev in view.revisions" :key="rev.url" class="ep-revision">
                 <div>
-                    <a :href="rev.url" :target="newTab">{{ rev.date }} {{ rev.time }}</a
-                    ><a v-if="rev.diff" :href="rev.diff" :target="newTab">差异</a>
+                    <a :href="rev.url" :target="newTab" :rel="newTabRel"
+                        >{{ rev.date }} {{ rev.time }}</a
+                    ><a v-if="rev.diff" :href="rev.diff" :target="newTab" :rel="newTabRel">差异</a>
                 </div>
-                <a :href="url(rev.subject)" :target="newTab">{{ rev.user }}</a
+                <a v-if="rev.subject" :href="url(rev.subject)" :target="newTab" :rel="newTabRel">{{
+                    rev.user
+                }}</a
+                ><span v-else>{{ rev.user }}</span
                 ><span v-if="rev.comment"> · {{ rev.comment }}</span>
             </div>
             <slot />
@@ -107,6 +119,7 @@ const relatedLabel = computed(() =>
                     :key="entry.url"
                     :href="entry.url"
                     :target="newTab"
+                    :rel="newTabRel"
                     >{{ entry.text }}</a
                 >
             </div>

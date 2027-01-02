@@ -192,7 +192,7 @@ export const actions = (
             'search',
         );
         add('清除缓存', page({ action: 'purge' }), 'p', 'tools');
-        add('空编辑', page({ action: 'edit' }), '', 'edit');
+        local('空编辑', () => perform({ action: 'edit', title, appendtext: '', nocreate: '1' }));
     }
     add('链入页面', special('WhatLinksHere'), 'l', 'tools');
     add('相关更改', special('RecentChangesLinked'), 'r', 'tools');

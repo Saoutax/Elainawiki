@@ -246,7 +246,18 @@
             util: {
                 getUrl,
                 isIPAddress: () => false,
-                addPortletLink: () => document.querySelector('#settings'),
+                addPortletLink: (portletId, href, text) => {
+                    if (
+                        !portletId ||
+                        typeof href !== 'string' ||
+                        !href ||
+                        typeof text !== 'string' ||
+                        !text
+                    ) {
+                        return null;
+                    }
+                    return document.querySelector('#settings');
+                },
             },
             Title: { newFromText: titleOf },
             messages: {

@@ -19,11 +19,11 @@ $(() => {
     createApp(App).mount(root);
     listen();
 
-    mw.util
-        .addPortletLink('p-tb', { href: '#', text: '导航弹窗设置', id: 't-elaina-popups' })
-        ?.addEventListener('click', e => {
-            e.preventDefault();
-            openSettings();
-        });
+    // oxlint-disable-next-line typescript/no-deprecated -- Miraheze runs MediaWiki < 1.47 where the options-object overload returns null
+    const link = mw.util.addPortletLink('p-tb', '#', '导航弹窗设置', 't-elaina-popups');
+    link?.addEventListener('click', e => {
+        e.preventDefault();
+        openSettings();
+    });
     mw.hook('elaina.popups.ready').fire({ registerFilter, openSettings, clearCache: cache.clear });
 });

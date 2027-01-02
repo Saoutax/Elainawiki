@@ -52,12 +52,22 @@ export const createCache = <T>(limit = 100): Cache<T> => {
                     throw error;
                 },
             );
+            fresh.promise.catch(() => undefined);
             entry = fresh;
         }
         const current = entry;
         current.users += 1;
+        let released = false;
+        let rejectAbort: ((reason?: unknown) => void) | undefined;
+        const abortPromise = new Promise<never>((_, reject) => {
+            rejectAbort = reject;
+        });
         const release = () => {
-            signal.removeEventListener('abort', release);
+            if (released) {
+                return;
+            }
+            released = true;
+            signal.removeEventListener('abort', onAbort);
             current.users -= 1;
             if (!current.users && current.expires === Infinity) {
                 if (cache.get(key) === current) {
@@ -66,13 +76,15 @@ export const createCache = <T>(limit = 100): Cache<T> => {
                 current.cancel();
             }
         };
-        signal.addEventListener('abort', release, { once: true });
+        const onAbort = () => {
+            release();
+            rejectAbort?.(new Error('Cancelled'));
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
         try {
-            return await current.promise;
+            return await Promise.race([current.promise, abortPromise]);
         } finally {
-            if (!signal.aborted) {
-                release();
-            }
+            release();
         }
     };
     return { clear, read };

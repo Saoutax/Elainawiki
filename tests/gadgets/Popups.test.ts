@@ -11,7 +11,7 @@ import {
     resolveGroupLabel,
 } from '../../src/gadgets/Popups/mediawiki/messages';
 import { differences, excerpt } from '../../src/gadgets/Popups/previews/content';
-import { compact, decode, merge } from '../../src/gadgets/Popups/settings/model';
+import { compact, decode, decodeSafe, merge } from '../../src/gadgets/Popups/settings/model';
 import {
     buildLinksNewWindow,
     CUSTOM_OPTION,
@@ -56,6 +56,23 @@ describe('popup settings', () => {
         { editCounterUrl: 'http://invalid' },
     ])('rejects invalid input %o', raw => {
         expect(() => decode(raw)).toThrow(/./);
+    });
+    it('treats empty string as defaults and recovers valid fields with decodeSafe', () => {
+        expect(decode('')).toEqual(defaults);
+        expect(decode('   ')).toEqual(defaults);
+        expect(decodeSafe('{not json')).toEqual(defaults);
+        expect(
+            decodeSafe({
+                maxWidth: 420,
+                structure: 'removed-layout',
+                delay: -5,
+                images: false,
+            }),
+        ).toEqual({
+            ...defaults,
+            maxWidth: 420,
+            images: false,
+        });
     });
     it('compares object settings regardless of property order', () => {
         expect(
@@ -111,11 +128,13 @@ describe('popup settings', () => {
     });
 });
 describe('popup action menu and styling', () => {
-    it('applies per-category linksNewWindow flags to menu actions', async () => {
+    it('applies per-category linksNewWindow flags and executes null edit via API', async () => {
         const previousMw = Reflect.get(globalThis, 'mw') as unknown;
+        const postWithToken = vi.fn<() => Promise<void>>(() => Promise.resolve());
         Reflect.set(globalThis, 'mw', {
             Api: class {
                 get = vi.fn<() => void>();
+                postWithToken = postWithToken;
             },
             Title: {
                 newFromText: (title: string) => ({
@@ -129,6 +148,7 @@ describe('popup action menu and styling', () => {
                 isIPAddress: () => false,
             },
             user: { isAnon: () => false },
+            notify: vi.fn<() => void>(),
         });
         try {
             const { actions } = await import('../../src/gadgets/Popups/actions/menu');
@@ -143,7 +163,7 @@ describe('popup action menu and styling', () => {
                     hash: '',
                     rcid: '',
                 },
-                { ...defaults, linksNewWindow: { edit: true, admin: true } },
+                { ...defaults, structure: 'menus', linksNewWindow: { edit: true, admin: true } },
                 undefined,
                 ['move', 'protect', 'delete', 'block'],
                 () => undefined,
@@ -156,6 +176,15 @@ describe('popup action menu and styling', () => {
             expect(byLabel.get('删除')?.newTab).toBe(true);
             expect(byLabel.get('历史')?.newTab).toBe(false);
             expect(byLabel.get('贡献')?.newTab).toBe(false);
+            const nullEdit = byLabel.get('空编辑');
+            expect(nullEdit?.url).toBeUndefined();
+            await nullEdit?.run?.();
+            expect(postWithToken).toHaveBeenCalledWith('csrf', {
+                action: 'edit',
+                title: 'User:旅人',
+                appendtext: '',
+                nocreate: '1',
+            });
         } finally {
             Reflect.set(globalThis, 'mw', previousMw);
         }
@@ -241,27 +270,52 @@ describe('site message loading for user profiles', () => {
     });
 });
 describe('shared read cache', () => {
-    it('only aborts the last subscriber and permits a later retry', async () => {
+    it('rejects aborted subscribers immediately, only cancels on last subscriber, and permits retry', async () => {
         const c = createCache<number>();
         const a = new AbortController();
         const b = new AbortController();
         const cancel = vi.fn<() => void>();
+        let resolvePending: ((value: number) => void) | undefined;
         const start = vi.fn<() => { result: Promise<number>; cancel: () => void }>(() => ({
-            result: Promise.resolve(9),
+            result: new Promise(resolve => {
+                resolvePending = resolve;
+            }),
             cancel,
         }));
         const first = c.read('key', a.signal, start);
         const second = c.read('key', b.signal, start);
         expect(start).toHaveBeenCalledTimes(1);
         a.abort();
+        await expect(first).rejects.toThrow('Cancelled');
         expect(cancel).not.toHaveBeenCalled();
-        b.abort();
-        expect(cancel).toHaveBeenCalledOnce();
-        await Promise.all([first, second]);
+        resolvePending?.(9);
+        await expect(second).resolves.toBe(9);
+
+        const c2 = createCache<number>();
+        const d = new AbortController();
+        const e = new AbortController();
+        const cancel2 = vi.fn<() => void>();
+        const start2 = vi.fn<() => { result: Promise<number>; cancel: () => void }>(() => ({
+            result: new Promise(() => undefined),
+            cancel: cancel2,
+        }));
+        const p1 = c2.read('k2', d.signal, start2);
+        const p2 = c2.read('k2', e.signal, start2);
+        d.abort();
+        expect(cancel2).not.toHaveBeenCalled();
+        e.abort();
+        expect(cancel2).toHaveBeenCalledOnce();
+        await expect(p1).rejects.toThrow('Cancelled');
+        await expect(p2).rejects.toThrow('Cancelled');
+
+        const start3 = vi.fn<() => { result: Promise<number>; cancel: () => void }>(() => ({
+            result: Promise.resolve(42),
+            cancel: vi.fn<() => void>(),
+        }));
         const signal = new AbortController().signal;
-        await c.read('key', signal, start);
-        await c.read('key', signal, start);
-        expect(start).toHaveBeenCalledTimes(2);
+        await expect(c2.read('k2', signal, start3)).resolves.toBe(42);
+        await expect(c2.read('k2', signal, start3)).resolves.toBe(42);
+        expect(start3).toHaveBeenCalledTimes(1);
     });
     it('does not cache errors or expired responses', async () => {
         const cache = createCache<string>();
@@ -284,14 +338,28 @@ describe('shared read cache', () => {
 const makePending = (promise: Promise<unknown>) =>
     Object.assign(promise, { abort: vi.fn<() => void>() });
 describe('preview rendering', () => {
-    it('preserves safe nested links and drops markup and scripts', () => {
+    it('preserves safe nested links, tolerates malformed hrefs, and handles hash/heading edge cases', () => {
         const root = document.createElement('div');
         root.innerHTML =
-            '<p>旅行<a href="/wiki/B">魔女</a><script>hidden</script><a href="javascript:void(0)">文字</a></p><p>下一段</p>';
+            '<p>旅行<a href="/wiki/B">魔女</a><script>hidden</script><a href="javascript:void(0)">文字</a><a href="https://[::1">坏链</a></p><p>下一段</p>';
         const rows = excerpt(root, defaults, '');
         expect(rows).toHaveLength(1);
-        expect(rows[0]?.parts.map(x => x.text).join('')).toBe('旅行魔女文字');
+        expect(rows[0]?.parts.map(x => x.text).join('')).toBe('旅行魔女文字坏链');
         expect(rows[0]?.parts.filter(x => x.url)).toHaveLength(1);
+
+        const headingFirst = document.createElement('div');
+        headingFirst.innerHTML = '<h2>概述</h2><p>这是正文第一段。</p><p>第二段。</p>';
+        const headingRows = excerpt(headingFirst, defaults, '');
+        expect(headingRows.map(r => r.parts.map(x => x.text).join(''))).toEqual([
+            '概述',
+            '这是正文第一段。',
+        ]);
+
+        const noteRoot = document.createElement('div');
+        noteRoot.innerHTML =
+            '<ol><li id="cite_note-1">第一条注释。</li><li id="cite_note-2">第二条注释。</li></ol>';
+        const noteRows = excerpt(noteRoot, defaults, 'cite_note-1');
+        expect(noteRows.map(r => r.parts.map(x => x.text).join(''))).toEqual(['第一条注释。']);
     });
     it('extracts excerpts directly from inert template DocumentFragment', () => {
         const template = document.createElement('template');
@@ -308,7 +376,10 @@ describe('preview rendering', () => {
         let resolveParse: ((v: unknown) => void) | undefined;
         let resolveImage: ((v: unknown) => void) | undefined;
         Reflect.set(globalThis, 'mw', {
-            config: { get: (k: string) => (k === 'wgUserLanguage' ? 'zh' : 'Tester') },
+            config: {
+                get: (k: string) =>
+                    k === 'wgUserLanguage' ? 'zh' : k === 'wgUserName' ? 'Tester' : null,
+            },
             util: {
                 getUrl: (title: string) => `/wiki/${title}`,
                 isIPAddress: () => false,
@@ -419,6 +490,318 @@ describe('preview rendering', () => {
             '<tr><td class="diff-deletedline">甲</td><td class="diff-addedline"><ins>乙</ins></td></tr>';
         expect(differences(html, defaults).map(r => r.change)).toEqual(['removed', 'added']);
         expect(differences(html, { ...defaults, diffMaxLines: 1 })).toHaveLength(1);
+    });
+    it('strips File: prefix in sourceImage, falls back to parsed.images, aborts parse on missing page, and propagates variant', async () => {
+        const previousMw = Reflect.get(globalThis, 'mw') as unknown;
+        const calls: Array<Record<string, unknown>> = [];
+        const parseAbort = vi.fn<() => void>();
+        Reflect.set(globalThis, 'mw', {
+            config: {
+                get: (k: string) =>
+                    k === 'wgUserLanguage'
+                        ? 'zh'
+                        : k === 'wgUserName'
+                          ? 'Tester'
+                          : k === 'wgUserVariant'
+                            ? 'zh-cn'
+                            : null,
+            },
+            util: { getUrl: (title: string) => `/wiki/${title}`, isIPAddress: () => false },
+            Api: class {
+                get = (params: Record<string, unknown>) => {
+                    calls.push(params);
+                    if (params.action === 'parse' && params.page === '不存在页') {
+                        return Object.assign(new Promise(() => undefined), { abort: parseAbort });
+                    }
+                    if (params.action === 'parse') {
+                        return makePending(
+                            Promise.resolve({
+                                parse: { text: '<p>内容。</p>', images: ['Fallback.png'] },
+                            }),
+                        );
+                    }
+                    if (params.prop === 'imageinfo') {
+                        if (params.titles === 'File:Cover.png') {
+                            return makePending(
+                                Promise.resolve({
+                                    query: {
+                                        pages: [
+                                            {
+                                                title: 'File:Cover.png',
+                                                imageinfo: [
+                                                    {
+                                                        url: 'https://example.org/cover.png',
+                                                        thumburl: 'https://example.org/cover-t.png',
+                                                    },
+                                                ],
+                                            },
+                                        ],
+                                    },
+                                }),
+                            );
+                        }
+                        if (params.titles === 'File:Fallback.png') {
+                            return makePending(
+                                Promise.resolve({
+                                    query: {
+                                        pages: [
+                                            {
+                                                title: 'File:Fallback.png',
+                                                imageinfo: [
+                                                    {
+                                                        url: 'https://example.org/fb.png',
+                                                        thumburl: 'https://example.org/fb-t.png',
+                                                    },
+                                                ],
+                                            },
+                                        ],
+                                    },
+                                }),
+                            );
+                        }
+                        return makePending(
+                            Promise.resolve({ query: { pages: [{ missing: true }] } }),
+                        );
+                    }
+                    if (params.titles === '不存在页') {
+                        return makePending(
+                            Promise.resolve({
+                                query: { pages: [{ title: '不存在页', missing: true }] },
+                            }),
+                        );
+                    }
+                    if (params.titles === '占位图页') {
+                        return makePending(
+                            Promise.resolve({
+                                query: {
+                                    pages: [
+                                        {
+                                            title: '占位图页',
+                                            length: 20,
+                                            revisions: [
+                                                {
+                                                    revid: 2,
+                                                    parentid: 1,
+                                                    timestamp: '2026-08-05T10:00:00Z',
+                                                    slots: {
+                                                        main: { content: '|image = 无\n正文' },
+                                                    },
+                                                },
+                                            ],
+                                        },
+                                    ],
+                                },
+                            }),
+                        );
+                    }
+                    return makePending(
+                        Promise.resolve({
+                            query: {
+                                pages: [
+                                    {
+                                        title: '前缀图页',
+                                        length: 20,
+                                        revisions: [
+                                            {
+                                                revid: 1,
+                                                parentid: 0,
+                                                timestamp: '2026-08-05T10:00:00Z',
+                                                slots: {
+                                                    main: {
+                                                        content: '|图片 = 文件:Cover.png\n正文',
+                                                    },
+                                                },
+                                            },
+                                        ],
+                                    },
+                                ],
+                            },
+                        }),
+                    );
+                };
+            },
+        });
+        try {
+            const { cache, load } = await import('../../src/gadgets/Popups/previews/load');
+            cache.clear();
+            const prefixed = await load(
+                {
+                    kind: 'page',
+                    title: '前缀图页',
+                    user: '',
+                    ns: 0,
+                    old: '',
+                    diff: '',
+                    hash: '',
+                    rcid: '',
+                    variant: 'zh-tw',
+                },
+                { ...defaults, allDabsStubs: true, stubRegexp: '' },
+                new AbortController().signal,
+            );
+            expect(prefixed.image).toBe('https://example.org/cover-t.png');
+            expect(prefixed.info).not.toContain('小作品');
+            expect(calls.some(c => c.action === 'parse' && c.variant === 'zh-tw')).toBe(true);
+            expect(calls.some(c => c.titles === 'File:文件:Cover.png')).toBe(false);
+
+            const fallback = await load(
+                {
+                    kind: 'page',
+                    title: '占位图页',
+                    user: '',
+                    ns: 0,
+                    old: '',
+                    diff: '',
+                    hash: '',
+                    rcid: '',
+                },
+                defaults,
+                new AbortController().signal,
+            );
+            expect(fallback.image).toBe('https://example.org/fb-t.png');
+
+            const missing = await load(
+                {
+                    kind: 'page',
+                    title: '不存在页',
+                    user: '',
+                    ns: 0,
+                    old: '',
+                    diff: '',
+                    hash: '',
+                    rcid: '',
+                },
+                defaults,
+                new AbortController().signal,
+            );
+            expect(missing.info).toContain('页面不存在');
+            expect(parseAbort).toHaveBeenCalledOnce();
+            cache.clear();
+        } finally {
+            Reflect.set(globalThis, 'mw', previousMw);
+        }
+    });
+    it('normalizes diff=0/oldid=0/oldid=prev and omits broken User: subject for userhidden', async () => {
+        const previousMw = Reflect.get(globalThis, 'mw') as unknown;
+        const calls: Array<Record<string, unknown>> = [];
+        Reflect.set(globalThis, 'mw', {
+            config: { get: () => null },
+            util: { getUrl: (title: string) => `/wiki/${title}`, isIPAddress: () => false },
+            Api: class {
+                get = (params: Record<string, unknown>) => {
+                    calls.push(params);
+                    if (params.action === 'compare') {
+                        return makePending(
+                            Promise.resolve({
+                                compare: {
+                                    body: '<tr><td class="diff-addedline">新内容</td></tr>',
+                                    fromtimestamp: '2026-01-01T00:00:00Z',
+                                    totimestamp: '2026-01-02T00:00:00Z',
+                                    totitle: '伊蕾娜',
+                                    torevid: 123,
+                                    fromrevid: 122,
+                                },
+                            }),
+                        );
+                    }
+                    if (params.rvprop === 'ids|user|timestamp|comment') {
+                        return makePending(
+                            Promise.resolve({
+                                query: {
+                                    pages: [
+                                        {
+                                            title: '伊蕾娜',
+                                            revisions: [
+                                                {
+                                                    revid: 50,
+                                                    parentid: 49,
+                                                    timestamp: '2026-01-02T00:00:00Z',
+                                                },
+                                            ],
+                                        },
+                                    ],
+                                },
+                            }),
+                        );
+                    }
+                    return makePending(
+                        Promise.resolve({
+                            query: {
+                                pages: [
+                                    {
+                                        title: '伊蕾娜',
+                                        revisions: [{ revid: 123, parentid: 122 }],
+                                    },
+                                ],
+                            },
+                        }),
+                    );
+                };
+            },
+        });
+        try {
+            const { cache, load } = await import('../../src/gadgets/Popups/previews/load');
+            cache.clear();
+            await load(
+                {
+                    kind: 'diff',
+                    title: 'Special:Diff/0/123',
+                    user: '',
+                    ns: -1,
+                    old: '0',
+                    diff: '123',
+                    hash: '',
+                    rcid: '',
+                    unresolvedRevision: true,
+                },
+                defaults,
+                new AbortController().signal,
+            );
+            expect(calls.find(c => c.action === 'compare')).toMatchObject({
+                fromrev: 122,
+                torev: '123',
+            });
+
+            calls.length = 0;
+            await load(
+                {
+                    kind: 'diff',
+                    title: '伊蕾娜',
+                    user: '',
+                    ns: 0,
+                    old: '123',
+                    diff: '0',
+                    hash: '',
+                    rcid: '',
+                },
+                defaults,
+                new AbortController().signal,
+            );
+            expect(calls.find(c => c.action === 'compare')).toMatchObject({
+                fromrev: '123',
+                torelative: 'cur',
+            });
+
+            const hist = await load(
+                {
+                    kind: 'history',
+                    title: '伊蕾娜',
+                    user: '',
+                    ns: 0,
+                    old: '',
+                    diff: '',
+                    hash: '',
+                    rcid: '',
+                },
+                defaults,
+                new AbortController().signal,
+            );
+            expect(hist.revisions?.[0]?.user).toBe('隐藏用户');
+            expect(hist.revisions?.[0]?.subject).toBeUndefined();
+            cache.clear();
+        } finally {
+            Reflect.set(globalThis, 'mw', previousMw);
+        }
     });
 });
 it('compiles all Vue components and keeps only ResourceLoader runtime dependencies', async () => {
